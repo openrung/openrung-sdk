@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <string name="app_name">OpenRung SDK sample</string>
+    <string name="hosts_label">Declared hosts (comma-separated)</string>
+    <string name="hosts_default">example.org, *.example.org</string>
+    <string name="url_label">URL to fetch</string>
+    <string name="url_default">https://example.org/</string>
+    <string name="mode_auto">auto</string>
+    <string name="mode_always">always</string>
+    <string name="mode_off">off</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="fetch">Fetch</string>
+    <string name="state_label">State: %1$s</string>
+    <string name="result_none">No request yet.</string>
+    <string name="result_fetching">Fetching %1$s …</string>
+    <string name="result_ok">HTTP %1$d over %2$s in %3$d ms\n%4$s</string>
+    <string name="result_failed">Failed after %1$d ms\n%2$s</string>
+    <string name="sdk_unavailable">The SDK cannot run on this device; requests go direct.</string>
+    <string name="config_refused">Configuration refused: %1$s</string>
+</resources>

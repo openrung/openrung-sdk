@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MPL-2.0
+
+# The Go core as gomobile builds it (scripts/build-android.sh).
+/android/sdk/libs/
+/android/sdk/src/main/jniLibs/
+/dist/
+
+# Gradle and Android Studio.
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.cxx/
+
+.DS_Store

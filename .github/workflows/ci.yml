@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: MPL-2.0
+name: ci
+
+# The gate for every pull request and for main: the Go binding's tests, the
+# license gate on what the binding links, the Android build from source to
+# AAR, and the Kotlin unit tests. Nothing here publishes anything.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  binding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: binding/go.mod
+          cache-dependency-path: binding/go.sum
+
+      - name: Go binding (format, vet, test)
+        working-directory: binding
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -race ./...
+
+      # The module's product is a library for Android and iOS; the tests
+      # above compile it for the runner only.
+      - name: Go binding Android cross-check
+        working-directory: binding
+        run: GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet ./...
+
+      # No module replaced by a local directory may be committed: a build
+      # from such a go.mod would not be the pinned sources.
+      - name: No local replace directives
+        working-directory: binding
+        run: |
+          if go mod edit -json | jq -e '[.Replace[]? | select(.New.Version == null)] | length > 0' > /dev/null; then
+            echo "binding/go.mod replaces a module with a local directory" >&2
+            exit 1
+          fi
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      # Applications under any license embed the SDK. Fail when the binding
+      # links a module under github.com/sagernet/ (released Xray-core does;
+      # the fork in binding/go.mod does not) or any module that is in neither
+      # reviewed list.
+      - name: License gate (what the binding links)
+        run: sh scripts/license-gate.sh source
+
+      # The gate must keep catching the mistake it exists for.
+      - name: License gate fails without the Xray-core replace directive
+        run: sh scripts/license-gate-selftest.sh
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: binding/go.mod
+          cache-dependency-path: binding/go.sum
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle/libs.versions.toml', 'android/**/*.gradle.kts') }}
+
+      - name: Install the pinned NDK
+        run: |
+          version="$(sed -n 's/^ndk_version=//p' scripts/build-android.sh)"
+          test -n "$version"
+          if [ ! -d "$ANDROID_HOME/ndk/$version" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version" > /dev/null
+          fi
+
+      # Go core for all four ABIs, then the release AAR.
+      - name: Build the AAR
+        run: sh scripts/build-android.sh
+
+      # The same rules as the source gate, read from the module list the
+      # linker recorded in each native library, plus: every linked module is
+      # named with its version in THIRD_PARTY_NOTICES.md.
+      - name: License gate (what was built)
+        run: sh scripts/license-gate.sh built
+
+      - name: Kotlin unit tests, lint, sample app
+        working-directory: android
+        run: ./gradlew --no-daemon :sdk:testDebugUnitTest :sdk:lintRelease :sdk:compileDebugAndroidTestKotlin :sample:assembleDebug
+
+      - name: What the AAR contains
+        run: |
+          aar="$(ls dist/*.aar)"
+          unzip -l "$aar"
+          sha256sum "$aar"
