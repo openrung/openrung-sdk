@@ -9,6 +9,36 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+
+/**
+ * Hands values to a receiver one at a time and in order, on a thread of its own, and stops for
+ * good when it is closed: once [close] has returned, the receiver is not called again. A value
+ * that was waiting is dropped, and a call that was under way has finished.
+ */
+internal class Outbox<T>(threadName: String, private val receiver: (T) -> Unit) : AutoCloseable {
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor { task ->
+        Thread(task, threadName).apply { isDaemon = true }
+    }
+    private val delivering = Any()
+    @Volatile private var closed = false
+
+    fun post(value: T) {
+        if (closed) return
+        try {
+            worker.execute { synchronized(delivering) { if (!closed) receiver(value) } }
+        } catch (_: RejectedExecutionException) {
+            // Closed in the meantime.
+        }
+    }
+
+    override fun close() {
+        closed = true
+        worker.shutdown()
+        // Wait out a call that is under way. Any later one sees the mark.
+        synchronized(delivering) {}
+    }
+}
 
 /**
  * Watches the network the application's own connections use (the system's default network, which
@@ -16,7 +46,8 @@ import java.util.concurrent.Executors
  *
  * The current network is delivered on the caller's thread before the constructor returns. Later
  * changes are delivered one at a time, in order, on a thread of this observer's, so a slow
- * receiver never holds up the system's callback thread.
+ * receiver never holds up the system's callback thread. Nothing is delivered once [close] has
+ * returned, so an observer that replaces this one is never overtaken by it.
  */
 internal class NetworkObserver(
     context: Context,
@@ -28,9 +59,7 @@ internal class NetworkObserver(
     private var last: NetworkObservation? = null
     private var registered = false
     private var closed = false
-    private val worker: ExecutorService = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "openrung-network").apply { isDaemon = true }
-    }
+    private val outbox = Outbox("openrung-network", deliver)
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
@@ -76,20 +105,23 @@ internal class NetworkObserver(
     private fun publish(observation: NetworkObservation) = synchronized(lock) {
         if (closed || observation == last) return
         last = observation
-        worker.execute { deliver(observation) }
+        outbox.post(observation)
     }
 
-    override fun close() = synchronized(lock) {
-        if (closed) return
-        closed = true
-        if (registered) {
-            try {
-                connectivity.unregisterNetworkCallback(callback)
-            } catch (_: RuntimeException) {
-                // Already gone.
+    override fun close() {
+        synchronized(lock) {
+            if (closed) return
+            closed = true
+            if (registered) {
+                try {
+                    connectivity.unregisterNetworkCallback(callback)
+                } catch (_: RuntimeException) {
+                    // Already gone.
+                }
             }
         }
-        worker.shutdown()
+        // Outside the lock, so the system's callback thread is not held while a delivery ends.
+        outbox.close()
     }
 
     internal companion object {

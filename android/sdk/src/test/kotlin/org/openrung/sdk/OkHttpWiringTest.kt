@@ -169,6 +169,74 @@ class OkHttpWiringTest {
     }
 
     @Test
+    fun aHandshakeFailureAtARedirectTargetIsReportedForThatHost() {
+        // The first host answers and sends the client to a second one, where something else
+        // answers in the backend's place.
+        val elsewhere = MockWebServer()
+        elsewhere.useHttps(
+            HandshakeCertificates.Builder().heldCertificate(HeldCertificate.Builder().build()).build().sslSocketFactory(),
+            false,
+        )
+        elsewhere.start()
+        try {
+            val target = "https://127.0.0.1:${elsewhere.port}/"
+            backend.enqueue(MockResponse().setResponseCode(302).setHeader("Location", target))
+            assertThrows(SSLHandshakeException::class.java) { client().get(backend) }
+            assertEquals(listOf("127.0.0.1"), reported.toList())
+            assertEquals(1, backend.requestCount)
+            assertEquals(0, elsewhere.requestCount)
+        } finally {
+            elsewhere.shutdown()
+        }
+    }
+
+    @Test
+    fun aTlsErrorAfterARedirectOnAReusedConnectionIsNotReported() {
+        backend.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/next"))
+        backend.enqueue(MockResponse().setBody("hello"))
+        // Fails the second exchange, which runs on the connection the first one left open.
+        val failing = Interceptor { chain ->
+            val response = chain.proceed(chain.request())
+            if (chain.request().url.encodedPath == "/next") {
+                response.close()
+                throw SSLException("connection reset")
+            }
+            response
+        }
+        assertThrows(SSLException::class.java) { client { addNetworkInterceptor(failing) }.get(backend) }
+        assertEquals(emptyList<String>(), reported.toList())
+        assertEquals(2, backend.requestCount)
+        assertEquals(1, proxy.requests.size)
+    }
+
+    @Test
+    fun aHandshakeFailureWhenTheClientReconnectsIsReported() {
+        backend.enqueue(MockResponse().setBody("hello"))
+        val client = client()
+        assertEquals("hello", client.get(backend))
+
+        // The connection the client kept turns out dead, the client opens another one itself
+        // (its own retryOnConnectionFailure, which the helper leaves alone), and that one's
+        // handshake fails.
+        backend.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        backend.enqueue(MockResponse().setSocketPolicy(SocketPolicy.FAIL_HANDSHAKE))
+        assertThrows(SSLException::class.java) { client.get(backend) }
+        assertEquals(listOf("localhost"), reported.toList())
+        assertEquals(2, proxy.requests.size)
+    }
+
+    @Test
+    fun anExchangeFailureThatEndsTheCallIsNotTakenForAHandshakeFailure() {
+        // A TLS-level error on an established connection, seen below the helper's own
+        // interceptor, with no reconnect after it.
+        val failing = Interceptor { throw SSLException("connection reset") }
+        val client = client().newBuilder().addNetworkInterceptor(failing).build()
+        assertThrows(SSLException::class.java) { client.get(backend) }
+        assertEquals(emptyList<String>(), reported.toList())
+        assertEquals(1, proxy.requests.size)
+    }
+
+    @Test
     fun aFailureThatIsNotTlsIsNotReported() {
         val failing = Interceptor { throw IOException("the application's own interceptor failed") }
         assertThrows(IOException::class.java) { client { addInterceptor(failing) }.get(backend) }

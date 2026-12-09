@@ -13,6 +13,7 @@ import java.net.URI
 import javax.net.ssl.SSLException
 import okhttp3.Authenticator
 import okhttp3.Credentials
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
@@ -33,7 +34,8 @@ import okhttp3.OkHttpClient
  * - a proxy authenticator that gives the SDK's proxy the credentials of this process, and gives
  *   no other proxy anything;
  * - two interceptors that report a TLS handshake failure on a new connection to the SDK
- *   ([OpenRung.reportFailure]) and pass the failure on unchanged.
+ *   ([OpenRung.reportFailure]), for the host that connection was for, and pass the failure on
+ *   unchanged.
  *
  * What it never does: retry a request, change a timeout, or change what is sent or received.
  * A request that fails is the application's to retry; see the README for how long a first
@@ -54,9 +56,18 @@ internal class OkHttpWiring(
     private val endpoint: () -> OpenRungProxy?,
     private val reportFailure: (String) -> Unit,
 ) {
-    /** Set by the network interceptor, which runs only once a connection to the host exists. */
-    private class Attempt {
+    /**
+     * Where one call stands, kept by the network interceptor, which runs only once a connection
+     * to the host exists. A call can connect more than once: a redirect sends it to another
+     * host, and the client itself opens a new connection when a reused one turns out dead.
+     *
+     * @property target what the call connects to next.
+     * @property connected whether a connection to [target] exists.
+     * @property exchangeFailure the last failure on an established connection.
+     */
+    private class Attempt(@Volatile var target: HttpUrl) {
         @Volatile var connected = false
+        @Volatile var exchangeFailure: IOException? = null
     }
 
     /** The proxy and its credentials, once the SDK has been seen started. They never change. */
@@ -104,21 +115,41 @@ internal class OkHttpWiring(
      * connection being reset is ordinary, and says nothing about the path.
      */
     private val reporter = Interceptor { chain ->
-        val attempt = Attempt()
+        val attempt = Attempt(chain.request().url)
         val request = chain.request().newBuilder().tag(Attempt::class.java, attempt).build()
         try {
             chain.proceed(request)
         } catch (failure: IOException) {
-            if (failure is SSLException && !attempt.connected && request.isHttps && endpoint() != null) {
-                reportFailure(request.url.host)
+            val whileConnecting = !attempt.connected && failure !== attempt.exchangeFailure
+            if (failure is SSLException && whileConnecting && attempt.target.isHttps && endpoint() != null) {
+                reportFailure(attempt.target.host)
             }
             throw failure
         }
     }
 
     private val marker = Interceptor { chain ->
-        chain.request().tag(Attempt::class.java)?.connected = true
-        chain.proceed(chain.request())
+        val attempt = chain.request().tag(Attempt::class.java) ?: return@Interceptor chain.proceed(chain.request())
+        attempt.connected = true
+        val response = try {
+            chain.proceed(chain.request())
+        } catch (failure: IOException) {
+            // This connection is finished. If the client opens another for the same request, a
+            // failure there is a new connection's; if it does not, this failure is what the
+            // call ends with, and it is remembered so that it is not taken for one.
+            attempt.exchangeFailure = failure
+            attempt.connected = false
+            throw failure
+        }
+        // A redirect sends the call to connect again, perhaps to another host. A reused
+        // connection brings it back through here; a failure before that is the new target's.
+        if (response.isRedirect) {
+            response.header("Location")?.let(response.request.url::resolve)?.let { next ->
+                attempt.target = next
+                attempt.connected = false
+            }
+        }
+        response
     }
 
     fun applyTo(builder: OkHttpClient.Builder): OkHttpClient.Builder = builder
