@@ -334,6 +334,38 @@ class ControllerTest {
     }
 
     @Test
+    fun theHelpersAreToldWhichHostsAreDeclaredOnlyWhileARelayCouldBeUsed() {
+        val hosts = listOf("api.example.org", "*.cdn.example.org")
+        assertFalse("not started", controller.declares("api.example.org"))
+        assertEquals(0, loads)
+
+        controller.start(OpenRungConfig(hosts), platform)
+        assertTrue(controller.declares("API.example.org"))
+        assertTrue(controller.declares("a.cdn.example.org"))
+        assertFalse(controller.declares("cdn.example.org"))
+        assertFalse(controller.declares("elsewhere.example"))
+
+        // A later start replaces the hosts.
+        controller.start(OpenRungConfig(listOf("other.example"), OpenRungMode.ALWAYS), platform)
+        assertFalse(controller.declares("api.example.org"))
+        assertTrue(controller.declares("other.example"))
+
+        // A refused configuration leaves the running one's hosts alone.
+        core.refuse = "malformed"
+        assertThrows(IllegalArgumentException::class.java) { controller.start(OpenRungConfig(listOf("*.org")), platform) }
+        assertTrue(controller.declares("other.example"))
+        assertFalse(controller.declares("a.org"))
+        core.refuse = null
+
+        controller.start(OpenRungConfig(hosts, OpenRungMode.OFF), platform)
+        assertFalse("off", controller.declares("api.example.org"))
+
+        controller.start(OpenRungConfig(hosts), platform)
+        controller.stop()
+        assertFalse("stopped", controller.declares("api.example.org"))
+    }
+
+    @Test
     fun reportFailureReachesALoadedCoreAndNeverLoadsOne() {
         controller.reportFailure("api.example.org")
         assertEquals(0, loads)

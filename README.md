@@ -46,7 +46,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.2.2.aar"))
+    implementation(files("libs/openrung-sdk-android-0.2.3.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -111,10 +111,12 @@ val client = OkHttpClient.Builder()
     .build()
 ```
 
-`openRung()` points the client's HTTPS connections at the SDK's proxy, gives
-that proxy this process's credentials, and reports TLS handshake failures on
-new connections to the SDK. Apply it last: it replaces a proxy, proxy
-selector or proxy authenticator set earlier.
+`openRung()` points the client's HTTPS connections to the declared hosts at
+the SDK's proxy, gives that proxy this process's credentials, and reports
+TLS handshake failures on new connections to the SDK. Connections to every
+other host are left untouched: they never reach the proxy, and they resolve,
+connect and fail exactly as they do without the SDK. Apply it last: it
+replaces a proxy, proxy selector or proxy authenticator set earlier.
 
 It can be applied at any time, before `start` too. While the SDK is not
 started, is in `OFF`, or cannot run on the device, the client connects
@@ -142,8 +144,10 @@ leave connections behind. Evict again until
 `client.connectionPool.connectionCount()` is zero. Whether to wait or to
 cancel is the application's decision, and the SDK does neither.
 
-Closing a TLS connection writes to the network, so on the main thread
-`evictAll()` throws `NetworkOnMainThreadException` where strict mode is on.
+An application that changes the mode at run time should evict the pool off
+the main thread: closing a pooled TLS connection writes to the network, so
+on the main thread `evictAll()` throws `NetworkOnMainThreadException` where
+strict mode is on.
 Clients made with `client.newBuilder()` share the pool and the dispatcher.
 
 For another HTTP stack, `OpenRung.proxy` is the endpoint: host, port, user
@@ -178,12 +182,15 @@ view's own loading, `HttpURLConnection`, push, maps, an advertising or
 analytics library. Each of those needs its own handling, through
 `OpenRung.proxy`, or stays direct.
 
-Through the helper, only `https` (and `wss`) requests go to the SDK. Plain
-`http` requests go direct and are never carried through a relay. The SDK
-carries TCP only, so there is no HTTP/3 through it.
+Through the helper, only `https` (and `wss`) requests to declared hosts go
+to the SDK. Plain `http` requests go direct and are never carried through a
+relay. The SDK carries TCP only, so there is no HTTP/3 through it.
 
-The device's own HTTP proxy setting is not applied to connections that go
-through the SDK.
+For a declared host, the SDK does the name lookup and opens the connection,
+so the client's custom `Dns` and the device's own HTTP proxy setting are not
+applied to it, and a failure to connect arrives as the proxy's refusal of
+`CONNECT` (an `IOException`), not as `UnknownHostException` or
+`ConnectException`. Both still apply to every other host, as without the SDK.
 
 ### The SDK never retries, and never sends application data twice
 

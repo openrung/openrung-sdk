@@ -18,8 +18,9 @@ import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
 /**
- * Sends this client's HTTPS connections through the OpenRung SDK. Call it once, on the builder of
- * the client the application shares, after the application's own proxy settings if it has any:
+ * Sends this client's HTTPS connections to the declared hosts through the OpenRung SDK. Call it
+ * once, on the builder of the client the application shares, after the application's own proxy
+ * settings if it has any:
  *
  * ```
  * val client = OkHttpClient.Builder()
@@ -29,8 +30,9 @@ import okhttp3.OkHttpClient
  * ```
  *
  * What it sets:
- * - a proxy selector that sends `https` (and `wss`) requests to the SDK's loopback proxy and
- *   everything else direct, replacing any proxy or proxy selector set before;
+ * - a proxy selector that sends `https` (and `wss`) requests for the declared hosts
+ *   ([OpenRungConfig.hosts]) to the SDK's loopback proxy and everything else direct, replacing
+ *   any proxy or proxy selector set before;
  * - a proxy authenticator that gives the SDK's proxy the credentials of this process, and gives
  *   no other proxy anything;
  * - two interceptors that report a TLS handshake failure on a new connection to the SDK
@@ -46,14 +48,21 @@ import okhttp3.OkHttpClient
  * exactly as it would without the helper.
  */
 public fun OkHttpClient.Builder.openRung(): OkHttpClient.Builder =
-    OkHttpWiring(endpoint = OpenRung.controller::routingProxy, reportFailure = OpenRung::reportFailure).applyTo(this)
+    OkHttpWiring(
+        endpoint = OpenRung.controller::routingProxy,
+        declared = OpenRung.controller::declares,
+        reportFailure = OpenRung::reportFailure,
+    ).applyTo(this)
 
 /**
  * @param endpoint the SDK's proxy while connections should go through it, and null while they
  *   should not. It is asked for every new connection, so it must be cheap.
+ * @param declared whether a host is one the SDK was asked to carry. Only connections to those
+ *   go to the proxy. It is asked for every new connection as well.
  */
 internal class OkHttpWiring(
     private val endpoint: () -> OpenRungProxy?,
+    private val declared: (String) -> Boolean,
     private val reportFailure: (String) -> Unit,
 ) {
     /**
@@ -88,8 +97,12 @@ internal class OkHttpWiring(
         override fun select(uri: URI?): List<Proxy> {
             requireNotNull(uri) { "uri must not be null" }
             // Plain HTTP through an HTTP proxy is not a tunnel, and the SDK's proxy carries only
-            // tunnels. It goes direct.
-            val chosen = if (uri.scheme.equals("https", ignoreCase = true)) proxy() else null
+            // tunnels. It goes direct. So does a host that is not declared: the SDK would only
+            // dial it direct itself, and in between the application would lose its own name
+            // resolution and get the proxy's errors in place of the network's.
+            val host = uri.host
+            val ours = uri.scheme.equals("https", ignoreCase = true) && host != null && declared(host)
+            val chosen = if (ours) proxy() else null
             return listOf(chosen ?: Proxy.NO_PROXY)
         }
 

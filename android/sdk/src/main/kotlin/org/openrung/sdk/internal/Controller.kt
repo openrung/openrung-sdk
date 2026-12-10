@@ -41,7 +41,9 @@ internal class Controller(private val loadCore: () -> Core) {
     private var loaded = false
     @Volatile private var core: Core? = null
     @Volatile private var endpoint: OpenRungProxy? = null
-    @Volatile private var routing = false
+    // The declared hosts while the SDK is started in a mode that can use a relay, and null
+    // otherwise.
+    @Volatile private var declared: DeclaredHosts? = null
     private var loadFailure: Throwable? = null
     private var network: AutoCloseable? = null
 
@@ -81,7 +83,14 @@ internal class Controller(private val loadCore: () -> Core) {
      * states nothing could ever be relayed, so the helpers leave the application's connections
      * exactly as they would be without the SDK. Never loads the core and never blocks.
      */
-    fun routingProxy(): OpenRungProxy? = if (routing) endpoint else null
+    fun routingProxy(): OpenRungProxy? = if (declared != null) endpoint else null
+
+    /**
+     * Whether [host] is one of the declared hosts of a started SDK that can use a relay. The
+     * helpers hand the proxy connections to these hosts only; every other connection is left
+     * exactly as it would be without the SDK. Never loads the core and never blocks.
+     */
+    fun declares(host: String): Boolean = declared?.matches(host) == true
 
     fun start(config: OpenRungConfig, platform: Platform): Boolean = synchronized(lock) {
         val core = core() ?: run {
@@ -126,12 +135,12 @@ internal class Controller(private val loadCore: () -> Core) {
         // before it returns, so a real change can never be mistaken for the baseline.
         network?.close()
         network = platform.watchNetwork { core.updateNetworkState(it.up, it.fingerprint) }
-        routing = config.mode != OpenRungMode.OFF
+        declared = if (config.mode != OpenRungMode.OFF) DeclaredHosts(config.hosts) else null
         true
     }
 
     fun stop(): Unit = synchronized(lock) {
-        routing = false
+        declared = null
         network?.close()
         network = null
         core?.stop()
