@@ -373,6 +373,12 @@ screen.
   one developer whose first group is a shared one find the same key, and
   are then one installation to the broker. Put an application's own group
   first to keep them apart.
+- **A change of network** is recognised by the interface the system prefers
+  and the routers of the path. Two networks that share both (two Wi-Fi
+  networks whose routers have the same addresses) are one network to the
+  SDK unless the connection is seen to drop in between; what was learned
+  about the direct path on the first then holds on the second until the
+  next change.
 - **Not yet run on a device.** In particular, what happens to the SDK's
   loopback proxy after iOS has kept the application suspended for a long
   time has not been verified.

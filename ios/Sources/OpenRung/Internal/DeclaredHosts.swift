@@ -9,7 +9,8 @@ import Foundation
 /// pattern is an exact host name, or `*.suffix` for every name below the suffix and not the
 /// suffix itself; names are compared without regard to case, surrounding space or a root dot.
 /// The test uses the cases of the core's own test. Patterns are not validated here: the core
-/// refuses a malformed one before this is built.
+/// refuses a malformed one before this is built. Empty entries are dropped, as the binding
+/// drops them before the core sees them.
 struct DeclaredHosts: Sendable, Equatable {
     private let exact: Set<String>
     private let suffixes: [String] // each with its leading dot: ".example.org"
@@ -17,8 +18,15 @@ struct DeclaredHosts: Sendable, Equatable {
     init(_ patterns: [String]) {
         var exact = Set<String>()
         var suffixes = [String]()
-        for raw in patterns {
+        // The binding hands the core the patterns one a line and drops empty lines, so the core
+        // sees an entry with a line end inside it as two patterns and never sees an empty one.
+        // The same is done here. An empty name must not be kept in any case: given to the system
+        // as a match domain it would send every host to the proxy.
+        for raw in patterns.flatMap({ $0.components(separatedBy: "\n") }) {
             let pattern = Self.normalize(raw)
+            if pattern.isEmpty {
+                continue
+            }
             if pattern.hasPrefix("*.") {
                 suffixes.append(String(pattern.dropFirst()))
             } else {

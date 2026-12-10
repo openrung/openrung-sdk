@@ -6,7 +6,7 @@ import XCTest
 final class NetworkObserverTests: XCTestCase {
     func testTheFingerprintIsThePreferredInterface() {
         let wifi = NetworkObserver.observation(satisfied: true, interfaces: [("en0", "wifi"), ("pdp_ip0", "cellular")])
-        XCTAssertEqual(wifi, NetworkObservation(up: true, fingerprint: "en0|wifi"))
+        XCTAssertEqual(wifi, NetworkObservation(up: true, fingerprint: "en0|wifi|"))
 
         // A second interface coming or going does not change where connections go.
         XCTAssertEqual(NetworkObserver.observation(satisfied: true, interfaces: [("en0", "wifi")]), wifi)
@@ -15,6 +15,32 @@ final class NetworkObserverTests: XCTestCase {
         XCTAssertNotEqual(cellular, wifi)
         // The user's VPN is a network of its own.
         XCTAssertNotEqual(NetworkObserver.observation(satisfied: true, interfaces: [("utun4", "other"), ("en0", "wifi")]), wifi)
+    }
+
+    /// Every Wi-Fi network has the same interface. The routers tell two of them apart when the
+    /// device moves between them without the path being reported down in between.
+    func testAnotherNetworkOnTheSameInterfaceIsAnotherFingerprint() {
+        let home = NetworkObserver.observation(
+            satisfied: true, interfaces: [("en0", "wifi")], gateways: ["192.168.1.1:0", "fe80::1111%en0.0"]
+        )
+        let office = NetworkObserver.observation(
+            satisfied: true, interfaces: [("en0", "wifi")], gateways: ["10.0.0.1:0", "fe80::2222%en0.0"]
+        )
+        XCTAssertNotEqual(home, office)
+        XCTAssertTrue(home.fingerprint.hasPrefix("en0|wifi|"))
+
+        // The same routers, in whatever order the system lists them, are the same network.
+        XCTAssertEqual(home, NetworkObserver.observation(
+            satisfied: true, interfaces: [("en0", "wifi"), ("pdp_ip0", "cellular")],
+            gateways: ["fe80::1111%en0.0", "192.168.1.1:0"]
+        ))
+        // A router appearing or going is a change: the path is not the one it was.
+        XCTAssertNotEqual(home, NetworkObserver.observation(
+            satisfied: true, interfaces: [("en0", "wifi")], gateways: ["192.168.1.1:0"]
+        ))
+        // No address is kept, only a digest of them.
+        XCTAssertFalse(home.fingerprint.contains("192.168"))
+        XCTAssertFalse(home.fingerprint.contains("fe80"))
     }
 
     func testNoUsablePathIsDown() {

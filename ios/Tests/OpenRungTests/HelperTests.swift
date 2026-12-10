@@ -82,6 +82,19 @@ final class HelperTests: XCTestCase {
         }
     }
 
+    /// An empty entry in the configuration, which the core ignores, must not turn into a rule
+    /// that sends every host to the proxy.
+    func testAnEmptyEntryDoesNotSendOtherHostsToTheProxy() async throws {
+        _ = try controller.start(OpenRungConfig(hosts: ["api.example.invalid", " ", ""]), platform: platform)
+
+        let other = await session().outcome(of: "https://other.invalid/")
+        XCTAssertEqual(other.error?.code, NSURLErrorCannotFindHost, "\(other)")
+        XCTAssertTrue(proxy.connects.isEmpty, "\(proxy.connects)")
+
+        _ = await session().outcome(of: "https://api.example.invalid/")
+        XCTAssertEqual(proxy.targets, ["api.example.invalid:443"])
+    }
+
     func testNothingIsAppliedWhileStoppedOrOff() throws {
         let other = ProxyConfiguration(socksv5Proxy: .hostPort(host: "192.0.2.1", port: 1080))
 

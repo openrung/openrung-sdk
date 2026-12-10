@@ -44,6 +44,26 @@ final class DeclaredHostsTests: XCTestCase {
         XCTAssertEqual(hosts.matchDomains, ["api.example.org", "cdn.example.org"])
     }
 
+    /// The binding hands the core one pattern a line and drops empty lines, so an empty entry
+    /// declares nothing. It must declare nothing here either: an empty name given to the
+    /// system would match every host.
+    func testEmptyEntriesDeclareNothing() {
+        let hosts = DeclaredHosts(["api.example.org", "", "   ", "\n", "*.cdn.example.org"])
+        XCTAssertEqual(hosts.matchDomains, ["api.example.org", "cdn.example.org"])
+        XCTAssertFalse(hosts.matches(""))
+        XCTAssertFalse(hosts.matches(" "))
+        XCTAssertFalse(hosts.matches("other.example.org"))
+        XCTAssertEqual(DeclaredHosts(["", " "]).matchDomains, [])
+    }
+
+    /// An entry with a line end inside it reaches the core as two patterns.
+    func testAnEntryWithALineEndIsTwoPatterns() {
+        let hosts = DeclaredHosts(["api.example.org\r\n*.cdn.example.org\n"])
+        XCTAssertTrue(hosts.matches("api.example.org"))
+        XCTAssertTrue(hosts.matches("a.cdn.example.org"))
+        XCTAssertEqual(hosts.matchDomains, ["api.example.org", "cdn.example.org"])
+    }
+
     func testNoPatternsMatchNothing() {
         XCTAssertFalse(DeclaredHosts([]).matches("api.example.org"))
         XCTAssertEqual(DeclaredHosts([]).matchDomains, [])

@@ -62,10 +62,9 @@ final class GoCore: Core {
         host: CoreHost
     ) throws {
         let config = BindingConfig()
-        // The binding takes the patterns one a line, as it does on Android. A pattern with a
-        // line end inside it would reach the core as two, which the core then validates one by
-        // one; the wrapper's own copy of the list (DeclaredHosts) would hold it as one name
-        // that matches nothing.
+        // The binding takes the patterns one a line, as it does on Android, and drops empty
+        // lines. So a pattern with a line end inside it reaches the core as two, and an empty
+        // entry does not reach it at all. DeclaredHosts reads the list the same way.
         config.hosts = hosts.joined(separator: "\n")
         config.mode = mode
         config.brokerURL = brokerURL
