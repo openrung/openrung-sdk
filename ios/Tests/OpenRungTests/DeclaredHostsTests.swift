@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MPL-2.0
+
+import XCTest
+@testable import OpenRung
+
+final class DeclaredHostsTests: XCTestCase {
+    /// The patterns and the cases of `TestHostPatterns` in `sdkcore/proxy_test.go`. Keep the two
+    /// the same: a host the helper and the core disagree about is either reported for nothing
+    /// or never reported.
+    func testMatchesWhatTheCoreMatches() {
+        let hosts = DeclaredHosts(["API.Example.org.", "*.cdn.example.org", "  plain.example  "])
+        let cases: [(String, Bool)] = [
+            ("api.example.org", true),
+            ("API.EXAMPLE.ORG", true),
+            ("api.example.org.", true),
+            ("plain.example", true),
+            ("a.cdn.example.org", true),
+            ("a.b.cdn.example.org", true),
+            ("cdn.example.org", false), // the suffix itself is not included
+            ("xcdn.example.org", false),
+            ("example.org", false),
+            ("api.example.org.evil.io", false),
+            ("evil-api.example.org", false),
+            ("192.0.2.1", false),
+            ("", false),
+        ]
+        for (host, want) in cases {
+            XCTAssertEqual(hosts.matches(host), want, "matches(\"\(host)\")")
+        }
+    }
+
+    func testAWildcardIsCaseInsensitiveToo() {
+        let hosts = DeclaredHosts(["*.CDN.Example.org"])
+        XCTAssertTrue(hosts.matches("A.cdn.EXAMPLE.org."))
+        XCTAssertFalse(hosts.matches("CDN.example.org"))
+    }
+
+    func testNoPatternsMatchNothing() {
+        XCTAssertFalse(DeclaredHosts([]).matches("api.example.org"))
+        XCTAssertEqual(DeclaredHosts([]).matchDomains, [])
+    }
+
+    /// What the system's proxy configuration is given: plain names, a wildcard as its suffix,
+    /// each once.
+    func testMatchDomainsArePlainNames() {
+        let hosts = DeclaredHosts(["API.Example.org.", "*.cdn.example.org", "cdn.example.org", "*.Example.ORG"])
+        XCTAssertEqual(hosts.matchDomains, ["api.example.org", "cdn.example.org", "example.org"])
+    }
+}

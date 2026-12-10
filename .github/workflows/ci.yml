@@ -3,7 +3,9 @@ name: ci
 
 # The gate for every pull request and for main: the Go binding's tests, the
 # license gate on what the binding links, the Android build from source to
-# AAR, and the Kotlin unit tests. Nothing here publishes anything.
+# AAR with the Kotlin unit tests, and the iOS build from source to
+# XCFramework with the Swift package's tests on a simulator. Nothing here
+# publishes anything.
 
 on:
   pull_request:
@@ -113,3 +115,52 @@ jobs:
           aar="$(ls dist/*.aar)"
           unzip -l "$aar"
           sha256sum "$aar"
+
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: binding/go.mod
+          cache-dependency-path: binding/go.sum
+
+      - name: Xcode
+        run: xcodebuild -version
+
+      # Go core for devices and for the simulator, as one XCFramework.
+      - name: Build the XCFramework
+        run: sh scripts/build-ios.sh
+
+      # The same rules as the source gate, read from the module list the
+      # linker recorded in each slice, plus: every linked module is named
+      # with its version in THIRD_PARTY_NOTICES.md.
+      - name: License gate (what was built)
+        run: sh scripts/license-gate.sh built ios/OpenRungCore.xcframework
+
+      # The Swift package's tests run on a simulator, so they see the real
+      # URLSession and load the Go core. They contact nothing outside the
+      # runner.
+      - name: Swift package tests
+        run: |
+          device="$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
+          test -n "$device" && test "$device" != null
+          xcrun simctl list devices available | grep "$device"
+          xcodebuild test -scheme OpenRung \
+            -destination "platform=iOS Simulator,id=$device" \
+            -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/package"
+
+      - name: Sample app
+        run: |
+          xcodebuild build -project ios/Sample/OpenRungSample.xcodeproj -scheme OpenRungSample \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/sample" CODE_SIGNING_ALLOWED=NO
+
+      - name: What the XCFramework contains
+        run: |
+          archive="$(ls dist/*.xcframework.zip)"
+          unzip -l "$archive"
+          shasum -a 256 "$archive"
