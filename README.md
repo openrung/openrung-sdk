@@ -77,9 +77,13 @@ class App : Application() {
 - **Modes.** `AUTO` (the default) is direct first. `ALWAYS` sends every
   connection to a declared host through a relay and never falls back to the
   direct path. `OFF` sends everything direct and contacts nothing.
-- Starting sends nothing anywhere. In `AUTO` nothing is contacted until a
-  declared host needs a relay; what is contacted then is listed under
-  "What the SDK sends, and to whom".
+- What `start` sets off depends on the mode, which matters for when an
+  application calls it. In `AUTO` starting contacts nothing: that waits
+  until a declared host needs a relay. In `ALWAYS` the relay connection is
+  established at `start`, so a broker, the public-address lookup service and
+  a relay are contacted straight away. In `OFF` nothing ever is. What is
+  contacted, and what it is sent, is listed under "What the SDK sends, and
+  to whom".
 - `start` returns `false` when the SDK cannot run on the device (its native
   library did not load). The application's networking is then exactly what it
   would be without the SDK.

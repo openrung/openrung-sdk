@@ -15,7 +15,8 @@ public enum class OpenRungMode(internal val wire: String) {
 
     /**
      * Every connection to a declared host goes through a relay. It waits for one and fails when
-     * none can be reached; it never falls back to the direct path.
+     * none can be reached; it never falls back to the direct path. The relay connection is
+     * established when the SDK is started, not when it is first needed.
      */
     ALWAYS("always"),
 
@@ -108,9 +109,13 @@ public object OpenRung {
      * Starts the SDK, or replaces the configuration of a started one.
      *
      * The first call in a process loads the SDK's native library, which takes a moment; call it
-     * off the main thread if start-up time matters. Nothing is sent anywhere by starting: in
-     * [OpenRungMode.AUTO] nothing is contacted until a declared host needs a relay. The README
-     * lists what is contacted then, and what the engine's telemetry carries.
+     * off the main thread if start-up time matters.
+     *
+     * What starting sets off depends on the mode. In [OpenRungMode.AUTO] it contacts nothing:
+     * that waits until a declared host needs a relay. In [OpenRungMode.ALWAYS] the relay
+     * connection is established at once, so a broker, a public-address lookup service and a
+     * relay are contacted from this call on. In [OpenRungMode.OFF] nothing ever is. The README
+     * lists what is contacted, and what the engine's telemetry carries.
      *
      * @return false when the SDK cannot run on this device (its native library did not load).
      *   The application's networking is unaffected: connections made through the helper go
