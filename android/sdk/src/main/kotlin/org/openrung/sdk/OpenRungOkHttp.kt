@@ -59,7 +59,8 @@ internal class OkHttpWiring(
     /**
      * Where one call stands, kept by the network interceptor, which runs only once a connection
      * to the host exists. A call can connect more than once: a redirect sends it to another
-     * host, and the client itself opens a new connection when a reused one turns out dead.
+     * host, an authentication challenge or a request timeout makes it ask again, and the client
+     * itself opens a new connection when a reused one turns out dead.
      *
      * @property target what the call connects to next.
      * @property connected whether a connection to [target] exists.
@@ -141,13 +142,16 @@ internal class OkHttpWiring(
             attempt.connected = false
             throw failure
         }
-        // A redirect sends the call to connect again, perhaps to another host. A reused
-        // connection brings it back through here; a failure before that is the new target's.
+        // This exchange has its answer. If the call goes on (a redirect, a challenge, a request
+        // the server asks to have again), whatever it connects to next is a new attempt: a
+        // reused connection brings it back through here, and a failure before that belongs to
+        // the connection being opened. A redirect also changes where that connection goes.
+        //
+        // What this cannot tell apart: an application interceptor added after the helper that
+        // reads a response body itself and meets a TLS error in it. The helper goes on last.
+        attempt.connected = false
         if (response.isRedirect) {
-            response.header("Location")?.let(response.request.url::resolve)?.let { next ->
-                attempt.target = next
-                attempt.connected = false
-            }
+            response.header("Location")?.let(response.request.url::resolve)?.let { attempt.target = it }
         }
         response
     }
@@ -157,7 +161,10 @@ internal class OkHttpWiring(
         .proxySelector(selector)
         .proxyAuthenticator(authenticator)
         .addInterceptor(reporter)
-        .addNetworkInterceptor(marker)
+        // First, so that it encloses every other network interceptor, whenever that one was
+        // added: a failure in one of them (reading a response body, say) happens on an
+        // established connection, and has to pass through the marker to be known as such.
+        .apply { networkInterceptors().add(0, marker) }
 
     private companion object {
         const val PROXY_AUTHORIZATION = "Proxy-Authorization"

@@ -226,6 +226,42 @@ class OkHttpWiringTest {
     }
 
     @Test
+    fun aHandshakeFailureAfterAnAuthenticationChallengeIsReported() {
+        // The backend asks for credentials and closes the connection; the client asks again on a
+        // new one, and that one's handshake fails.
+        backend.enqueue(
+            MockResponse().setResponseCode(401)
+                .setHeader("WWW-Authenticate", "Basic realm=\"backend\"")
+                .setHeader("Connection", "close")
+                .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END),
+        )
+        backend.enqueue(MockResponse().setSocketPolicy(SocketPolicy.FAIL_HANDSHAKE))
+        val client = client {
+            authenticator { _, response ->
+                if (response.request.header("Authorization") != null) null
+                else response.request.newBuilder().header("Authorization", "Basic dXNlcjpwYXNz").build()
+            }
+        }
+        assertThrows(SSLException::class.java) { client.get(backend) }
+        assertEquals(listOf("localhost"), reported.toList())
+        assertEquals(2, proxy.requests.size)
+    }
+
+    @Test
+    fun aHandshakeFailureAfterARequestTimeoutResponseIsReported() {
+        // 408: the backend wants the request again, on another connection.
+        backend.enqueue(
+            MockResponse().setResponseCode(408)
+                .setHeader("Connection", "close")
+                .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END),
+        )
+        backend.enqueue(MockResponse().setSocketPolicy(SocketPolicy.FAIL_HANDSHAKE))
+        assertThrows(SSLException::class.java) { client().get(backend) }
+        assertEquals(listOf("localhost"), reported.toList())
+        assertEquals(2, proxy.requests.size)
+    }
+
+    @Test
     fun anExchangeFailureThatEndsTheCallIsNotTakenForAHandshakeFailure() {
         // A TLS-level error on an established connection, seen below the helper's own
         // interceptor, with no reconnect after it.
@@ -234,6 +270,22 @@ class OkHttpWiringTest {
         assertThrows(SSLException::class.java) { client.get(backend) }
         assertEquals(emptyList<String>(), reported.toList())
         assertEquals(1, proxy.requests.size)
+    }
+
+    @Test
+    fun aTlsErrorInANetworkInterceptorAddedBeforeTheHelperIsNotReported() {
+        // A body-logging interceptor, say, that meets a TLS error while it reads the response.
+        // It was added before the helper and is still enclosed by the helper's own.
+        backend.enqueue(MockResponse().setBody("hello"))
+        val failing = Interceptor { chain ->
+            chain.proceed(chain.request()).close()
+            throw SSLException("connection reset")
+        }
+        val client = client { addNetworkInterceptor(failing) }
+        assertEquals(2, client.networkInterceptors.size)
+        assertTrue(client.networkInterceptors.last() === failing)
+        assertThrows(SSLException::class.java) { client.get(backend) }
+        assertEquals(emptyList<String>(), reported.toList())
     }
 
     @Test

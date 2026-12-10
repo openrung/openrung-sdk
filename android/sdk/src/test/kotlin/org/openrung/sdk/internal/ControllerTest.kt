@@ -3,6 +3,10 @@
 package org.openrung.sdk.internal
 
 import java.security.KeyPairGenerator
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import java.security.spec.ECGenParameterSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +24,7 @@ class ControllerTest {
     private class FakeCore(private val calls: MutableList<String>) : Core {
         var host: CoreHost? = null
         var refuse: String? = null
+        var onNetwork: (() -> Unit)? = null
         override val proxyHost = "127.0.0.1"
         override val proxyPort = 4242
         override val proxyUsername = "user"
@@ -41,6 +46,7 @@ class ControllerTest {
 
         override fun updateNetworkState(up: Boolean, fingerprint: String) {
             calls += "network up=$up fingerprint=$fingerprint"
+            onNetwork?.invoke()
         }
     }
 
@@ -167,15 +173,93 @@ class ControllerTest {
     }
 
     @Test
-    fun logLinesReachTheConfiguredLoggerAndNowhereElse() {
-        val lines = mutableListOf<String>()
-        controller.start(OpenRungConfig(listOf("a.example"), logger = lines::add), platform)
-        core.host!!.onLog("connected")
-        assertEquals(listOf("connected"), lines)
+    fun logLinesReachTheConfiguredLoggerInOrderOnAThreadOfItsOwn() {
+        val lines = CopyOnWriteArrayList<String>()
+        val threads = CopyOnWriteArrayList<Thread>()
+        val last = CountDownLatch(1)
+        controller.start(
+            OpenRungConfig(
+                listOf("a.example"),
+                logger = { line ->
+                    lines += line
+                    threads += Thread.currentThread()
+                    if (line == "line 49") last.countDown()
+                },
+            ),
+            platform,
+        )
+        val first = core.host!!
+        repeat(50) { first.onLog("line $it") }
 
+        // A configuration without a logger discards its lines.
         controller.start(config, platform)
         core.host!!.onLog("dropped")
-        assertEquals(listOf("connected"), lines)
+
+        assertTrue(last.await(5, TimeUnit.SECONDS))
+        assertEquals((0 until 50).map { "line $it" }, lines.toList())
+        assertEquals(1, threads.distinct().size)
+        assertFalse("never on the thread the core reported it from", Thread.currentThread() in threads)
+    }
+
+    @Test
+    fun aLoggerThatFailsHarmsNothing() {
+        // On Android an exception that escapes a thread ends the application.
+        val escaped = CopyOnWriteArrayList<Throwable>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, failure -> escaped += failure }
+        try {
+            val second = CountDownLatch(1)
+            controller.start(
+                OpenRungConfig(listOf("a.example"), logger = { line -> if (line == "first") error("logger failed") else second.countDown() }),
+                platform,
+            )
+            core.host!!.onLog("first")
+            core.host!!.onLog("second")
+            assertTrue(second.await(5, TimeUnit.SECONDS))
+            assertEquals(emptyList<Throwable>(), escaped.toList())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+    }
+
+    @Test
+    fun aLoggerThatCallsBackIntoTheSdkCannotBlockAStop() {
+        // The core reports a log line from inside the call that produced it. Here that call is
+        // a network delivery, which a stop waits for while it holds the controller's lock; the
+        // logger then asks the controller for something that needs the same lock.
+        var post: (NetworkObservation) -> Unit = {}
+        val device = object : Platform by platform {
+            override fun watchNetwork(deliver: (NetworkObservation) -> Unit): AutoCloseable {
+                deliver(platform.current)
+                return Outbox("test-network", deliver).also { post = it::post }
+            }
+        }
+        val logged = CountDownLatch(1)
+        controller.start(
+            OpenRungConfig(listOf("a.example"), logger = { controller.stop(); logged.countDown() }),
+            device,
+        )
+
+        val delivering = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        core.onNetwork = {
+            delivering.countDown()
+            release.await()
+            core.host!!.onLog("network changed")
+        }
+        post(NetworkObservation(up = true, fingerprint = "cell-2"))
+        assertTrue(delivering.await(5, TimeUnit.SECONDS))
+
+        val stopped = CountDownLatch(1)
+        thread(isDaemon = true) {
+            controller.stop()
+            stopped.countDown()
+        }
+        Thread.sleep(200) // the stop now holds the lock and waits for the delivery
+        release.countDown()
+
+        assertTrue("stop returned", stopped.await(5, TimeUnit.SECONDS))
+        assertTrue("the logger ran", logged.await(5, TimeUnit.SECONDS))
     }
 
     @Test

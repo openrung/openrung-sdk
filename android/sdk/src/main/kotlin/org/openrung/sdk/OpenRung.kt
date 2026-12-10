@@ -56,9 +56,10 @@ public enum class OpenRungState(internal val wire: String) {
  * @property mode see [OpenRungMode].
  * @property brokerUrl a broker to use in place of the built-in ones, for testing against a
  *   deployment of your own. Leave it null otherwise.
- * @property logger receives the connection engine's log lines, on a thread of the SDK's. The lines
- *   name relays and broker endpoints, never the destinations of the application's traffic. Null
- *   discards them, which is what a release build wants.
+ * @property logger receives the connection engine's log lines, in order, on a thread of the SDK's
+ *   that is used for nothing else, so it may take its time and may call back into [OpenRung].
+ *   The lines name relays and broker endpoints, never the destinations of the application's
+ *   traffic. Null discards them, which is what a release build wants.
  */
 public class OpenRungConfig @JvmOverloads constructor(
     public val hosts: List<String>,

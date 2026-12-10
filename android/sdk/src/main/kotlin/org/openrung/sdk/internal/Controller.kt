@@ -45,6 +45,12 @@ internal class Controller(private val loadCore: () -> Core) {
     private var loadFailure: Throwable? = null
     private var network: AutoCloseable? = null
 
+    // The application's logger gets its own thread. The core reports a log line from inside
+    // whatever call produced it, on that call's thread, and some of those calls are made while
+    // this class holds its lock or waits for another thread. A logger run there could block
+    // the core, and one that called back into the SDK could wait for that lock for ever.
+    private val logs by lazy { Outbox<() -> Unit>("openrung-log") { it() } }
+
     /** The core, or null when it cannot run here. It is loaded once; a failure is final. */
     private fun core(): Core? = synchronized(lock) {
         if (!loaded) {
@@ -64,6 +70,7 @@ internal class Controller(private val loadCore: () -> Core) {
 
     /** The loopback proxy, loading the core if this is the first need of it. */
     fun proxy(): OpenRungProxy? {
+        endpoint?.let { return it }
         core()
         return endpoint
     }
@@ -86,7 +93,14 @@ internal class Controller(private val loadCore: () -> Core) {
             override fun publicKey(): ByteArray = key.publicKey()
             override fun sign(digest: ByteArray): ByteArray = key.sign(digest)
             override fun onLog(line: String) {
-                config.logger?.invoke(line)
+                val logger = config.logger ?: return
+                logs.post {
+                    try {
+                        logger(line)
+                    } catch (_: Exception) {
+                        // A logger that fails must not take the application down with it.
+                    }
+                }
             }
             override fun onState(state: String) {
                 // The core reports every change in order, across restarts too, so the last value
