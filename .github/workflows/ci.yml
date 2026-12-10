@@ -141,11 +141,18 @@ jobs:
 
       # The Swift package's tests run on a simulator, so they see the real
       # URLSession and load the Go core. They contact nothing outside the
-      # runner.
+      # runner. The simulator is an iPhone on the newest iOS the runner has,
+      # which is the one that matches the SDK the tests are built with.
       - name: Swift package tests
         run: |
-          device="$(xcrun simctl list devices available --json |
-            jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')"
+          xcrun simctl list runtimes
+          device="$(xcrun simctl list devices available --json | jq -r '
+            [ .devices | to_entries[]
+              | select(.key | test("SimRuntime\\.iOS-"))
+              | { version: (.key | capture("iOS-(?<v>[0-9-]+)$").v | split("-") | map(tonumber)),
+                  phones: [ .value[] | select(.name | startswith("iPhone")) ] }
+              | select(.phones | length > 0) ]
+            | sort_by(.version) | last | .phones[0].udid')"
           test -n "$device" && test "$device" != null
           xcrun simctl list devices available | grep "$device"
           xcodebuild test -scheme OpenRung \
