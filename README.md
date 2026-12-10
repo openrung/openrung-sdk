@@ -53,8 +53,8 @@ dependencies {
 }
 ```
 
-The helper is compiled and tested against OkHttp 4.12. It uses only API that
-OkHttp 5 kept, and has been run in an application on 5.5.
+The helper is compiled and tested against OkHttp 4.12. It has also been run,
+unchanged, in an application on OkHttp 5.5.
 
 The AAR's manifest adds two normal permissions, `INTERNET` and
 `ACCESS_NETWORK_STATE`, and its consumer rules keep what a code shrinker must
