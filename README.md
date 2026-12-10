@@ -46,7 +46,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.2.0.aar"))
+    implementation(files("libs/openrung-sdk-android-0.2.1.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -280,15 +280,19 @@ carries:
   session took; how many attempts).
 
 Events carry no destination, no request and nothing about what the
-application does. Events not yet uploaded are kept in the application's
-private storage.
+application does. Events the broker has not yet accepted are kept in the
+application's private storage, in a directory that is not backed up, and are
+uploaded by a later session: after `stop()` and `start` in the same process,
+or after the application has been started again. When two processes of one
+application run the SDK at the same time, the first keeps its events there
+and the other holds its own in memory.
 
 **`telemetry = false` in `OpenRungConfig` turns all of it off.** No event is
 recorded, kept or sent, the lookup is not made, no client identifier is
 created, and requests to the broker carry no client or session identifier.
-A client identifier that an earlier start created stays in the application's
-storage, unused. The broker, a relay and the connectivity checks are still
-contacted, as relaying needs them.
+A client identifier and unsent events that an earlier start left stay in the
+application's storage, unused. The broker, a relay and the connectivity
+checks are still contacted, as relaying needs them.
 
 The embedding application owns what it tells its users about this.
 
