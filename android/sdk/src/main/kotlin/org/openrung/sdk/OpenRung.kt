@@ -62,7 +62,8 @@ public enum class OpenRungState(internal val wire: String) {
  *   that labels the reports is not made, no client identifier is created, and requests to the
  *   broker carry no client or session identifier. Relaying works the same either way. The README
  *   lists what the reports carry.
- * @property logger receives the connection engine's log lines, in order, on a thread of the SDK's
+ * @property logger receives the connection engine's log lines, and one line for each connection
+ *   that a relay carries, in order, on a thread of the SDK's
  *   that is used for nothing else, so it may take its time and may call back into [OpenRung].
  *   The lines name relays and broker endpoints, never the destinations of the application's
  *   traffic. Null discards them, which is what a release build wants. It is the last parameter,
