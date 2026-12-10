@@ -46,7 +46,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.2.1.aar"))
+    implementation(files("libs/openrung-sdk-android-0.2.2.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -323,8 +323,11 @@ checks are still contacted, as relaying needs them.
 
 The embedding application owns what it tells its users about this.
 
-The engine's log lines (`OpenRungConfig.logger`) name relays and broker
-endpoints. Leave the logger unset in a released application.
+The log (`OpenRungConfig.logger`) has the engine's lines, which name relays
+and broker endpoints, and one line for each connection that a relay
+carries: opened through it, or moved to it after the direct path failed.
+No line names a destination. Leave the logger unset in a released
+application.
 
 ## Repository layout
 
