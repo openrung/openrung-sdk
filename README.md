@@ -555,7 +555,8 @@ xcodebuild build -project ios/Sample/OpenRungSample.xcodeproj -scheme OpenRungSa
 ```
 
 The Swift tests run on a simulator, against the real `URLSession` and with
-the Go core loaded. They contact nothing outside the machine.
+the Go core loaded. They contact nothing outside the machine: the core's
+relay side is never started in them.
 
 The sample apps can be driven from the command line:
 

@@ -145,6 +145,9 @@ jobs:
       # which is the one that matches the SDK the tests are built with.
       - name: Swift package tests
         run: |
+          # Two tests hand the SDK's proxy a name for a server in the test
+          # process; they skip where the name does not resolve.
+          echo "127.0.0.1 api.localhost" | sudo tee -a /etc/hosts > /dev/null
           xcrun simctl list runtimes
           device="$(xcrun simctl list devices available --json | jq -r '
             [ .devices | to_entries[]

@@ -87,11 +87,17 @@ in `scripts/build-android.sh`; for iOS, macOS with Xcode.
 - Unit tests do not load the Go core. The on-device tests do, and they are
   not part of CI: run them when the binding, the Keystore code, the network
   observer or the build changes.
-- The Swift tests need the Go core first (`build-ios.sh`) and load it. Keep
-  them to requests that succeed on the direct path: a declared host whose
-  direct connection fails makes the core look for a relay, which contacts
-  the real service. The Keychain test skips there (a package's test process
-  has no keychain); the sample app is where the key is exercised.
+- The Swift tests need the Go core first (`build-ios.sh`) and load it. **Never
+  start the real core in a test in a mode that can use a relay** (`auto` or
+  `always`): a declared host whose direct connection fails there, for
+  instance because a name does not resolve on that machine, makes the core
+  look for a relay and contact the real service. Tests start the real core
+  in `off` only, and reach its proxy through `ProxyOnlyCore`, which keeps
+  the engine out of reach.
+- Tests that hand the proxy a name use `api.localhost`, and skip where it
+  does not resolve to the machine; CI adds it to the hosts file. The
+  Keychain test skips too (a package's test process has no keychain); the
+  sample app is where the key is exercised.
 - A session's proxy configuration is fixed when the session is created, and
   the system's host matching is wider than the SDK's. `HelperTests` pins
   both as measured; if a new iOS changes them, change the README with the
