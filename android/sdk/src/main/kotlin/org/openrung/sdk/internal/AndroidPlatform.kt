@@ -8,7 +8,8 @@ import java.io.File
 
 internal class AndroidPlatform(private val context: Context) : Platform {
     // Never backed up or moved to another device: the state belongs to this installation's key,
-    // which never leaves this device's Keystore.
+    // which never leaves this device's Keystore. The telemetry client identifier is kept here
+    // too, so it is this installation's and is gone with the application's data.
     override fun stateDir(): String = File(context.noBackupFilesDir, "openrung-sdk").path
 
     override fun installationKey(): InstallationKey = KEY

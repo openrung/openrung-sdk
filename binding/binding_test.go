@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/openrung/openrung/connectcore"
 )
 
 // These tests never leave the machine: in "auto" nothing contacts a broker
@@ -189,6 +191,40 @@ func TestStartRefusesABadConfiguration(t *testing.T) {
 	}
 	if state := sdk.State(); state != "idle" {
 		t.Fatalf("state after refused starts = %q, want idle", state)
+	}
+}
+
+// The whole configuration reaches the core, the telemetry switch included: a
+// field this function dropped would leave the application's choice unapplied
+// without any error.
+func TestTheWholeConfigurationReachesTheCore(t *testing.T) {
+	host := newFakeHost()
+	config := &Config{
+		Hosts:            "api.example.org\n*.cdn.example.org",
+		Mode:             "always",
+		BrokerURL:        "https://broker.example",
+		StateDir:         "/state",
+		DisableTelemetry: true,
+	}
+	core := coreConfig(config, host)
+	if want := []string{"api.example.org", "*.cdn.example.org"}; !reflect.DeepEqual(core.Hosts, want) {
+		t.Errorf("Hosts = %q, want %q", core.Hosts, want)
+	}
+	if core.Mode != "always" || core.BrokerURL != "https://broker.example" || core.StateDir != "/state" {
+		t.Errorf("Mode, BrokerURL, StateDir = %q, %q, %q", core.Mode, core.BrokerURL, core.StateDir)
+	}
+	if !core.DisableTelemetry {
+		t.Error("DisableTelemetry did not reach the core")
+	}
+	if core.Key != connectcore.InstallationKey(host) {
+		t.Error("the installation key is not the host")
+	}
+	core.OnState("relayed")
+	host.waitFor(t, "relayed")
+
+	// Telemetry stays on unless it is turned off.
+	if coreConfig(&Config{Hosts: "api.example.org"}, host).DisableTelemetry {
+		t.Error("telemetry is off by default")
 	}
 }
 

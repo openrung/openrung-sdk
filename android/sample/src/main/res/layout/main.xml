@@ -51,6 +51,13 @@
                 android:text="@string/mode_off" />
         </RadioGroup>
 
+        <CheckBox
+            android:id="@+id/telemetry"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="@string/telemetry" />
+
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

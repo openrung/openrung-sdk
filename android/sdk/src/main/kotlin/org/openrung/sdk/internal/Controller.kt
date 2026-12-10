@@ -109,7 +109,14 @@ internal class Controller(private val loadCore: () -> Core) {
             }
         }
         try {
-            core.start(config.hosts, config.mode.wire, config.brokerUrl.orEmpty(), platform.stateDir(), host)
+            core.start(
+                hosts = config.hosts,
+                mode = config.mode.wire,
+                brokerUrl = config.brokerUrl.orEmpty(),
+                stateDir = platform.stateDir(),
+                disableTelemetry = !config.telemetry,
+                host = host,
+            )
         } catch (refused: Exception) {
             // The core refuses only a configuration, and keeps the one it had.
             throw IllegalArgumentException(refused.message ?: "the configuration was refused", refused)

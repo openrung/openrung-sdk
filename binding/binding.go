@@ -53,6 +53,9 @@ type Config struct {
 	BrokerURL string
 	// StateDir is a private directory for what the SDK keeps between runs.
 	StateDir string
+	// DisableTelemetry turns off the connection-outcome telemetry and the
+	// public-address lookup that labels it. Telemetry is on by default.
+	DisableTelemetry bool
 }
 
 // SDK is the process's SDK instance.
@@ -104,15 +107,20 @@ func (s *SDK) Start(config *Config, host Host) error {
 	if host == nil {
 		return errors.New("no host")
 	}
-	return s.core.Start(sdkcore.Config{
-		Hosts:     splitHosts(config.Hosts),
-		Mode:      sdkcore.Mode(config.Mode),
-		BrokerURL: config.BrokerURL,
-		Key:       host,
-		StateDir:  config.StateDir,
-		OnState:   func(state sdkcore.State) { host.OnState(string(state)) },
-		Log:       host.OnLog,
-	})
+	return s.core.Start(coreConfig(config, host))
+}
+
+func coreConfig(config *Config, host Host) sdkcore.Config {
+	return sdkcore.Config{
+		Hosts:            splitHosts(config.Hosts),
+		Mode:             sdkcore.Mode(config.Mode),
+		BrokerURL:        config.BrokerURL,
+		Key:              host,
+		StateDir:         config.StateDir,
+		DisableTelemetry: config.DisableTelemetry,
+		OnState:          func(state sdkcore.State) { host.OnState(string(state)) },
+		Log:              host.OnLog,
+	}
 }
 
 // Stop ends the relay connection and forgets the configuration. The proxy
