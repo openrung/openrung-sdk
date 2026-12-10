@@ -3,8 +3,8 @@ module github.com/openrung/openrung-sdk/binding
 go 1.26.0
 
 require (
-	github.com/openrung/openrung/connectcore v0.17.0
-	github.com/openrung/openrung/sdkcore v0.1.1
+	github.com/openrung/openrung/connectcore v0.18.0
+	github.com/openrung/openrung/sdkcore v0.2.0
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 )
 

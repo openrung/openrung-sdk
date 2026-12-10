@@ -43,8 +43,8 @@ ABIs.
 - **OpenRung shared modules** — Copyright OpenRung Foundation. Source:
   https://github.com/openrung/openrung, at the module tag
   (`<module>/vX.Y.Z`) for each version:
-  - `github.com/openrung/openrung/sdkcore` v0.1.1
-  - `github.com/openrung/openrung/connectcore` v0.17.0
+  - `github.com/openrung/openrung/sdkcore` v0.2.0
+  - `github.com/openrung/openrung/connectcore` v0.18.0
   - `github.com/openrung/openrung/brokerapi` v0.13.0
   - `github.com/openrung/openrung/wsscore` v0.8.0
   - `github.com/openrung/openrung/punchcore` v0.2.0
