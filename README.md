@@ -53,6 +53,9 @@ dependencies {
 }
 ```
 
+The helper is compiled and tested against OkHttp 4.12. It has also been run,
+unchanged, in an application on OkHttp 5.5.
+
 The AAR's manifest adds two normal permissions, `INTERNET` and
 `ACCESS_NETWORK_STATE`, and its consumer rules keep what a code shrinker must
 keep.
@@ -118,6 +121,30 @@ started, is in `OFF`, or cannot run on the device, the client connects
 exactly as it would without the helper: `OFF` and `stop()` take the SDK out
 of the path completely. A connection that is already open keeps the path it
 was opened on until the client closes it.
+
+After changing the mode, the client's idle connections can be closed so that
+the next requests open new ones on the new path:
+
+```kotlin
+client.connectionPool.evictAll()   // not on the main thread
+```
+
+This closes idle connections only. A connection with a call in flight stays
+open and, over HTTP/2, keeps taking new requests until it falls idle, so one
+`evictAll()` does not move everything.
+
+To move everything, the application has to end its calls in flight, by
+waiting for them or by cancelling them (`client.dispatcher.cancelAll()`),
+and evict once they have let go of their connections. Cancelling does not
+wait for that: a cancelled call releases its connection a little later, on
+its own thread, so an `evictAll()` straight after `cancelAll()` can still
+leave connections behind. Evict again until
+`client.connectionPool.connectionCount()` is zero. Whether to wait or to
+cancel is the application's decision, and the SDK does neither.
+
+Closing a TLS connection writes to the network, so on the main thread
+`evictAll()` throws `NetworkOnMainThreadException` where strict mode is on.
+Clients made with `client.newBuilder()` share the pool and the dispatcher.
 
 For another HTTP stack, `OpenRung.proxy` is the endpoint: host, port, user
 name and password. The one port speaks HTTP `CONNECT` and SOCKS5, and both
