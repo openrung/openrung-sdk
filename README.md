@@ -130,10 +130,17 @@ client.connectionPool.evictAll()   // not on the main thread
 ```
 
 This closes idle connections only. A connection with a call in flight stays
-open and, over HTTP/2, keeps taking new requests until it falls idle. To
-move everything at once, the application also has to wait for its calls in
-flight or cancel them (`client.dispatcher.cancelAll()`) before evicting;
-that is the application's decision, and the SDK does neither.
+open and, over HTTP/2, keeps taking new requests until it falls idle, so one
+`evictAll()` does not move everything.
+
+To move everything, the application has to end its calls in flight, by
+waiting for them or by cancelling them (`client.dispatcher.cancelAll()`),
+and evict once they have let go of their connections. Cancelling does not
+wait for that: a cancelled call releases its connection a little later, on
+its own thread, so an `evictAll()` straight after `cancelAll()` can still
+leave connections behind. Evict again until
+`client.connectionPool.connectionCount()` is zero. Whether to wait or to
+cancel is the application's decision, and the SDK does neither.
 
 Closing a TLS connection writes to the network, so on the main thread
 `evictAll()` throws `NetworkOnMainThreadException` where strict mode is on.
