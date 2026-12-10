@@ -47,7 +47,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.2.3.aar"))
+    implementation(files("libs/openrung-sdk-android-0.3.0.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -352,13 +352,15 @@ view's own loading, `HttpURLConnection`, push, maps, an advertising or
 analytics library. Each of those needs its own handling, through
 `OpenRung.proxy`, or stays direct.
 
-Through the helper, only `https` (and `wss`) requests to declared hosts go
-to the SDK. Plain `http` requests go direct and are never carried through a
-relay. The SDK carries TCP only, so there is no HTTP/3 through it.
+Through the OkHttp helper, only `https` (and `wss`) requests to declared
+hosts go to the SDK. Plain `http` requests go direct and are never carried
+through a relay. On iOS the system does not tell the schemes apart; see
+"What is different on iOS". The SDK carries TCP only, so there is no HTTP/3
+through it.
 
-For a declared host, the SDK does the name lookup and opens the connection,
-so the client's custom `Dns` and the device's own HTTP proxy setting are not
-applied to it, and a failure to connect arrives as the proxy's refusal of
+On Android, for a declared host, the SDK does the name lookup and opens the
+connection, so the client's custom `Dns` and the device's own HTTP proxy
+setting are not applied to it, and a failure to connect arrives as the proxy's refusal of
 `CONNECT` (an `IOException`), not as `UnknownHostException` or
 `ConnectException`. Every other connection is left to the platform's default
 proxy selector, so the device's proxy setting applies to it as it does in a
