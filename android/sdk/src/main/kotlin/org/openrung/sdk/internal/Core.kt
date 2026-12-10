@@ -14,7 +14,14 @@ internal interface Core {
     val proxyPassword: String
 
     /** Throws when the core refuses the configuration. */
-    fun start(hosts: List<String>, mode: String, brokerUrl: String, stateDir: String, host: CoreHost)
+    fun start(
+        hosts: List<String>,
+        mode: String,
+        brokerUrl: String,
+        stateDir: String,
+        disableTelemetry: Boolean,
+        host: CoreHost,
+    )
 
     fun stop()
 
@@ -46,12 +53,20 @@ internal class GoCore : Core {
     override val proxyUsername: String get() = sdk.proxyUsername()
     override val proxyPassword: String get() = sdk.proxyPassword()
 
-    override fun start(hosts: List<String>, mode: String, brokerUrl: String, stateDir: String, host: CoreHost) {
+    override fun start(
+        hosts: List<String>,
+        mode: String,
+        brokerUrl: String,
+        stateDir: String,
+        disableTelemetry: Boolean,
+        host: CoreHost,
+    ) {
         val config = Config().apply {
             this.hosts = hosts.joinToString("\n")
             this.mode = mode
             this.brokerURL = brokerUrl
             this.stateDir = stateDir
+            this.disableTelemetry = disableTelemetry
         }
         sdk.start(config, object : Host {
             override fun publicKey(): ByteArray = host.publicKey()

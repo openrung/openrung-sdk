@@ -9,6 +9,7 @@
     <string name="mode_auto">auto</string>
     <string name="mode_always">always</string>
     <string name="mode_off">off</string>
+    <string name="telemetry">Report connection outcomes (telemetry)</string>
     <string name="start">Start</string>
     <string name="stop">Stop</string>
     <string name="fetch">Fetch</string>

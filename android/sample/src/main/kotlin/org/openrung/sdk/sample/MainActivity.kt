@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.RadioGroup
 import android.widget.TextView
@@ -36,6 +37,8 @@ import org.openrung.sdk.openRung
  *         --es hosts 'example.org' --es mode auto --es url 'https://example.org/'
  *     adb shell am start -n org.openrung.sdk.sample/.MainActivity --es url 'https://example.com/'
  *
+ * `--ez telemetry false` with hosts or a mode starts the SDK with its telemetry off.
+ *
  * State changes and results are also written to the log under the tag "OpenRungSample".
  */
 class MainActivity : Activity() {
@@ -45,6 +48,7 @@ class MainActivity : Activity() {
     private lateinit var url: EditText
     private lateinit var state: TextView
     private lateinit var result: TextView
+    private lateinit var telemetry: CheckBox
     private lateinit var log: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +56,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.main)
         hosts = findViewById(R.id.hosts)
         mode = findViewById(R.id.mode)
+        telemetry = findViewById(R.id.telemetry)
         url = findViewById(R.id.url)
         state = findViewById(R.id.state)
         result = findViewById(R.id.result)
@@ -95,6 +100,7 @@ class MainActivity : Activity() {
             "always" -> mode.check(R.id.mode_always)
             "off" -> mode.check(R.id.mode_off)
         }
+        if (intent.hasExtra("telemetry")) telemetry.isChecked = intent.getBooleanExtra("telemetry", true)
         if (requestedHosts != null || requestedMode != null) start()
         intent.getStringExtra("url")?.let {
             url.setText(it)
@@ -116,6 +122,8 @@ class MainActivity : Activity() {
                 Log.i(TAG, "engine: $line")
                 runOnUiThread { log.append(line + "\n") }
             },
+            // On unless the application turns it off; the README lists what it carries.
+            telemetry = telemetry.isChecked,
         )
         try {
             // An application with one configuration calls this once, from Application.onCreate.

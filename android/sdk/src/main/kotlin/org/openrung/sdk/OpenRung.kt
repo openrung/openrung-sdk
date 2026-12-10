@@ -61,12 +61,18 @@ public enum class OpenRungState(internal val wire: String) {
  *   that is used for nothing else, so it may take its time and may call back into [OpenRung].
  *   The lines name relays and broker endpoints, never the destinations of the application's
  *   traffic. Null discards them, which is what a release build wants.
+ * @property telemetry whether the SDK reports the outcome of its relay connections to the broker.
+ *   It is on by default. With false nothing is recorded, kept or sent, the public-address lookup
+ *   that labels the reports is not made, no client identifier is created, and requests to the
+ *   broker carry no client or session identifier. Relaying works the same either way. The README
+ *   lists what the reports carry.
  */
 public class OpenRungConfig @JvmOverloads constructor(
     public val hosts: List<String>,
     public val mode: OpenRungMode = OpenRungMode.AUTO,
     public val brokerUrl: String? = null,
     public val logger: ((String) -> Unit)? = null,
+    public val telemetry: Boolean = true,
 )
 
 /**
@@ -113,9 +119,10 @@ public object OpenRung {
      *
      * What starting sets off depends on the mode. In [OpenRungMode.AUTO] it contacts nothing:
      * that waits until a declared host needs a relay. In [OpenRungMode.ALWAYS] the relay
-     * connection is established at once, so a broker, a public-address lookup service and a
-     * relay are contacted from this call on. In [OpenRungMode.OFF] nothing ever is. The README
-     * lists what is contacted, and what the engine's telemetry carries.
+     * connection is established at once, so a broker, a relay and, unless
+     * [OpenRungConfig.telemetry] is false, a public-address lookup service are contacted from
+     * this call on. In [OpenRungMode.OFF] nothing ever is. The README lists what is contacted,
+     * and what the engine's telemetry carries.
      *
      * @return false when the SDK cannot run on this device (its native library did not load).
      *   The application's networking is unaffected: connections made through the helper go

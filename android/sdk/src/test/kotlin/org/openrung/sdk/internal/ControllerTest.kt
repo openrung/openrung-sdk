@@ -30,9 +30,19 @@ class ControllerTest {
         override val proxyUsername = "user"
         override val proxyPassword = "secret"
 
-        override fun start(hosts: List<String>, mode: String, brokerUrl: String, stateDir: String, host: CoreHost) {
+        var telemetryDisabled: Boolean? = null
+
+        override fun start(
+            hosts: List<String>,
+            mode: String,
+            brokerUrl: String,
+            stateDir: String,
+            disableTelemetry: Boolean,
+            host: CoreHost,
+        ) {
             refuse?.let { throw Exception(it) }
             calls += "start hosts=$hosts mode=$mode broker=$brokerUrl state=$stateDir"
+            telemetryDisabled = disableTelemetry
             this.host = host
         }
 
@@ -112,6 +122,19 @@ class ControllerTest {
             controller.start(OpenRungConfig(listOf("a.example"), mode, brokerUrl = "https://broker.example"), platform)
             assertEquals("start hosts=[a.example] mode=${mode.name.lowercase()} broker=https://broker.example state=/state", calls.first())
         }
+    }
+
+    @Test
+    fun telemetryIsOnUnlessTheConfigurationTurnsItOff() {
+        controller.start(config, platform)
+        assertEquals(false, core.telemetryDisabled)
+
+        controller.start(OpenRungConfig(listOf("a.example"), telemetry = false), platform)
+        assertEquals(true, core.telemetryDisabled)
+
+        // The choice belongs to each configuration: a later one without it has telemetry again.
+        controller.start(OpenRungConfig(listOf("a.example"), OpenRungMode.ALWAYS), platform)
+        assertEquals(false, core.telemetryDisabled)
     }
 
     @Test
