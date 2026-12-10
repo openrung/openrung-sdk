@@ -122,16 +122,22 @@ exactly as it would without the helper: `OFF` and `stop()` take the SDK out
 of the path completely. A connection that is already open keeps the path it
 was opened on until the client closes it.
 
-To move the open connections as well after changing the mode, evict the
-client's pool:
+After changing the mode, the client's idle connections can be closed so that
+the next requests open new ones on the new path:
 
 ```kotlin
 client.connectionPool.evictAll()   // not on the main thread
 ```
 
-Closing a TLS connection writes to the network, so on the main thread this
-throws `NetworkOnMainThreadException` where strict mode is on. Clients made
-with `client.newBuilder()` share the pool.
+This closes idle connections only. A connection with a call in flight stays
+open and, over HTTP/2, keeps taking new requests until it falls idle. To
+move everything at once, the application also has to wait for its calls in
+flight or cancel them (`client.dispatcher.cancelAll()`) before evicting;
+that is the application's decision, and the SDK does neither.
+
+Closing a TLS connection writes to the network, so on the main thread
+`evictAll()` throws `NetworkOnMainThreadException` where strict mode is on.
+Clients made with `client.newBuilder()` share the pool and the dispatcher.
 
 For another HTTP stack, `OpenRung.proxy` is the endpoint: host, port, user
 name and password. The one port speaks HTTP `CONNECT` and SOCKS5, and both
