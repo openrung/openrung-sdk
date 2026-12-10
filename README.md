@@ -77,8 +77,13 @@ class App : Application() {
 - **Modes.** `AUTO` (the default) is direct first. `ALWAYS` sends every
   connection to a declared host through a relay and never falls back to the
   direct path. `OFF` sends everything direct and contacts nothing.
-- Starting sends nothing anywhere. In `AUTO` a broker is first contacted when
-  a declared host needs a relay.
+- What `start` sets off depends on the mode, which matters for when an
+  application calls it. In `AUTO` starting contacts nothing: that waits
+  until a declared host needs a relay. In `ALWAYS` the relay connection is
+  established at `start`, so a broker, the public-address lookup service and
+  a relay are contacted straight away. In `OFF` nothing ever is. What is
+  contacted, and what it is sent, is listed under "What the SDK sends, and
+  to whom".
 - `start` returns `false` when the SDK cannot run on the device (its native
   library did not load). The application's networking is then exactly what it
   would be without the SDK.
@@ -224,18 +229,53 @@ The AAR with all four ABIs is about 26 MB.
 
 ### What the SDK sends, and to whom
 
-- **To an OpenRung broker**, when a relay is first needed: requests to find
-  relays, and to enrol this installation with its public key. The key is a
-  P-256 key in the Android Keystore; it is generated on first use, never
-  leaves the device, and is lost with the application's data.
-- **To a relay**: connections to declared hosts that need one. A relay sees
-  the destination host name and the encrypted traffic.
-- **Telemetry to the broker**: a fixed set of connection outcomes (that a
-  relay connection was attempted, and how it ended), with the SDK core's
-  version and the platform. No destination, no request, nothing about what
-  the application does. **There is no switch to turn this off yet.** The
-  identifier these reports carry is not kept between processes on Android
-  today, so they cannot be used to count installations.
+Nothing leaves the device because of the SDK until a relay is first wanted:
+in `AUTO` when a declared host needs one, in `ALWAYS` at `start`. From then
+on there are four recipients.
+
+- **An OpenRung broker.** Requests to find relays, and to enrol this
+  installation with its public key. The key is a P-256 key in the Android
+  Keystore; it is generated on first use, never leaves the device, and is
+  lost with the application's data. The requests carry the SDK core's
+  version and the client and session identifiers described below. Like any
+  server, the broker sees the address a request comes from.
+- **A relay.** Connections to declared hosts that need one. A relay sees the
+  destination host name and the encrypted traffic.
+- **A public-address lookup service, `ipwho.is`.** Each time the engine
+  starts connecting to a relay, it sends one request to this third-party
+  service, directly from the device and not through a relay, and reads back
+  the device's public address and what the service knows about it: country,
+  city and network operator. The request carries nothing but itself; the
+  service sees the address it comes from. It is best effort and never delays
+  a connection.
+- **Two connectivity-check URLs, through the relay.** To confirm that a
+  relay connection carries traffic, at connect and periodically while it is
+  up, the engine requests `www.gstatic.com/generate_204` and
+  `cp.cloudflare.com/generate_204` through it. Those services see the
+  relay's address, not the device's.
+
+**Telemetry** goes to the broker: one event for each step in the life of a
+relay connection (attempted, succeeded or failed, a relay given up on, a
+move to another relay, ended) and a periodic one while it is up. Every event
+carries:
+
+- a random client identifier, a session identifier, and the identifier of
+  the relay involved. The client identifier is not kept between processes on
+  Android today, so the events cannot be used to count installations;
+- what the lookup above returned for the session, when it returned
+  anything: **the device's public address, country, city, and its network
+  operator** (AS number, provider and organization);
+- the SDK core's version, the platform (`sdk-android`), the operating system
+  and CPU architecture, and the time zone and locale where the process
+  environment names them;
+- how the step went: the stage and reason of a failure, the transport used,
+  and timings and counts (how long the broker request, the connect and the
+  session took; how many attempts).
+
+Events carry no destination, no request and nothing about what the
+application does. Events not yet uploaded are kept in the application's
+private storage. **There is no switch yet to turn off the telemetry or the
+lookup.**
 
 The embedding application owns what it tells its users about this.
 
