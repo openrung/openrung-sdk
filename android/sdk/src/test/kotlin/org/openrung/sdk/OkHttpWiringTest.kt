@@ -6,6 +6,9 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -167,6 +170,49 @@ class OkHttpWiringTest {
             listOf(java.net.Proxy.NO_PROXY),
             selector.select("https://other_name.example.org/".toHttpUrl().toUri()),
         )
+    }
+
+    @Test
+    fun whatTheSdkDoesNotCarryIsLeftToThePlatformsProxySelector() {
+        // The platform's selector is what applies the device's proxy setting.
+        val deviceProxy = java.net.Proxy(java.net.Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9))
+        val asked = CopyOnWriteArrayList<URI>()
+        val failed = CopyOnWriteArrayList<SocketAddress>()
+        val platform = object : ProxySelector() {
+            override fun select(uri: URI): List<java.net.Proxy> = listOf(deviceProxy).also { asked += uri }
+            override fun connectFailed(uri: URI, address: SocketAddress, failure: IOException) { failed += address }
+        }
+        val before = ProxySelector.getDefault()
+        ProxySelector.setDefault(platform)
+        try {
+            val selector = client().proxySelector
+            val declared = URI("https://localhost/")
+            val undeclared = URI("https://elsewhere.example/")
+            val plain = URI("http://localhost/")
+
+            assertEquals(java.net.Proxy.Type.HTTP, selector.select(declared).single().type())
+            assertTrue(selector.select(declared).single() != deviceProxy)
+            assertEquals(listOf(deviceProxy), selector.select(undeclared))
+            assertEquals(listOf(deviceProxy), selector.select(plain))
+            assertEquals(listOf(undeclared, plain), asked.toList())
+
+            // A failure of the SDK's proxy is not the platform's business; one of its own is.
+            val failure = IOException("refused")
+            selector.connectFailed(declared, InetSocketAddress("127.0.0.1", proxy.port), failure)
+            assertTrue(failed.isEmpty())
+            selector.connectFailed(undeclared, deviceProxy.address(), failure)
+            assertEquals(listOf(deviceProxy.address()), failed.toList())
+
+            // Stopped: everything is the platform's.
+            endpoint = null
+            assertEquals(listOf(deviceProxy), selector.select(declared))
+
+            // No platform selector at all: direct.
+            ProxySelector.setDefault(null)
+            assertEquals(listOf(java.net.Proxy.NO_PROXY), selector.select(undeclared))
+        } finally {
+            ProxySelector.setDefault(before)
+        }
     }
 
     @Test

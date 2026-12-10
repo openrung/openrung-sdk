@@ -32,9 +32,10 @@ import okhttp3.OkHttpClient
  *
  * What it sets:
  * - a proxy selector that sends `https` (and `wss`) requests for the declared hosts
- *   ([OpenRungConfig.hosts]) to the SDK's loopback proxy and everything else direct, replacing
- *   any proxy or proxy selector set before, the default one that applies the device's HTTP
- *   proxy setting included;
+ *   ([OpenRungConfig.hosts]) to the SDK's loopback proxy and leaves everything else to the
+ *   platform's default selector, which is what a client uses when it is given none and is what
+ *   applies the device's HTTP proxy setting. It replaces any proxy or proxy selector the
+ *   application set before;
  * - a proxy authenticator that gives the SDK's proxy the credentials of this process, and gives
  *   no other proxy anything;
  * - two interceptors that report a TLS handshake failure on a new connection to the SDK
@@ -46,8 +47,8 @@ import okhttp3.OkHttpClient
  * connection to a blocked host can take.
  *
  * The helper can be applied at any time, before [OpenRung.start] too. While the SDK is not
- * started, is started in [OpenRungMode.OFF], or cannot run on this device, every connection of
- * the client goes direct, with the client's own name resolution and the network's own errors.
+ * started, is started in [OpenRungMode.OFF], or cannot run on this device, the client connects
+ * as one with no proxy settings of its own does.
  */
 public fun OkHttpClient.Builder.openRung(): OkHttpClient.Builder =
     OkHttpWiring(
@@ -99,19 +100,24 @@ internal class OkHttpWiring(
         override fun select(uri: URI?): List<Proxy> {
             requireNotNull(uri) { "uri must not be null" }
             // Plain HTTP through an HTTP proxy is not a tunnel, and the SDK's proxy carries only
-            // tunnels. It goes direct. So does a host that is not declared: the SDK would only
-            // dial it direct itself, and in between the application would lose its own name
-            // resolution and get the proxy's errors in place of the network's.
+            // tunnels. A host that is not declared the SDK would only dial direct itself, and in
+            // between the application would lose its own name resolution and get the proxy's
+            // errors in place of the network's. Both are left to the platform's selector, as
+            // in a client that was given none, so the device's proxy setting still applies.
             // java.net.URI has no host for a name it does not take for a server name, one with
             // an underscore for instance, which the core and OkHttp both accept. OkHttp's own
             // reading of the URI gives the name the connection is for.
             val host = uri.host ?: uri.toHttpUrlOrNull()?.host
             val ours = uri.scheme.equals("https", ignoreCase = true) && host != null && declared(host)
             val chosen = if (ours) proxy() else null
-            return listOf(chosen ?: Proxy.NO_PROXY)
+            if (chosen != null) return listOf(chosen)
+            return getDefault()?.select(uri)?.takeUnless { it.isEmpty() } ?: listOf(Proxy.NO_PROXY)
         }
 
-        override fun connectFailed(uri: URI?, address: SocketAddress?, failure: IOException?) = Unit
+        override fun connectFailed(uri: URI?, address: SocketAddress?, failure: IOException?) {
+            // The platform's selector hears about its own proxies only.
+            if (address != known?.proxy?.address()) getDefault()?.connectFailed(uri, address, failure)
+        }
     }
 
     private val authenticator = Authenticator { route, response ->
