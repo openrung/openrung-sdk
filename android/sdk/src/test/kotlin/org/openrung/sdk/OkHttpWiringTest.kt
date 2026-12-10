@@ -45,6 +45,11 @@ class OkHttpWiringTest {
         .addTrustedCertificate(HeldCertificate.Builder().build().certificate)
         .build()
 
+    // The tests about what a client does after a response pin HTTP/1.1, where "this connection
+    // is finished" is something the response says. Over HTTP/2 the client learns it from the
+    // connection, a moment later or earlier, and which path it then takes is a matter of timing.
+    private val http1 = listOf(Protocol.HTTP_1_1)
+
     private val backend = MockWebServer()
     private val plainBackend = MockWebServer()
     private val proxy = FakeProxy()
@@ -212,7 +217,7 @@ class OkHttpWiringTest {
     @Test
     fun aHandshakeFailureWhenTheClientReconnectsIsReported() {
         backend.enqueue(MockResponse().setBody("hello"))
-        val client = client()
+        val client = client { protocols(http1) }
         assertEquals("hello", client.get(backend))
 
         // The connection the client kept turns out dead, the client opens another one itself
@@ -237,6 +242,7 @@ class OkHttpWiringTest {
         )
         backend.enqueue(MockResponse().setSocketPolicy(SocketPolicy.FAIL_HANDSHAKE))
         val client = client {
+            protocols(http1)
             authenticator { _, response ->
                 if (response.request.header("Authorization") != null) null
                 else response.request.newBuilder().header("Authorization", "Basic dXNlcjpwYXNz").build()
@@ -256,7 +262,7 @@ class OkHttpWiringTest {
                 .setSocketPolicy(SocketPolicy.DISCONNECT_AT_END),
         )
         backend.enqueue(MockResponse().setSocketPolicy(SocketPolicy.FAIL_HANDSHAKE))
-        assertThrows(SSLException::class.java) { client().get(backend) }
+        assertThrows(SSLException::class.java) { client { protocols(http1) }.get(backend) }
         assertEquals(listOf("localhost"), reported.toList())
         assertEquals(2, proxy.requests.size)
     }
