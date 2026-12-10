@@ -57,23 +57,35 @@ public enum class OpenRungState(internal val wire: String) {
  * @property mode see [OpenRungMode].
  * @property brokerUrl a broker to use in place of the built-in ones, for testing against a
  *   deployment of your own. Leave it null otherwise.
- * @property logger receives the connection engine's log lines, in order, on a thread of the SDK's
- *   that is used for nothing else, so it may take its time and may call back into [OpenRung].
- *   The lines name relays and broker endpoints, never the destinations of the application's
- *   traffic. Null discards them, which is what a release build wants.
  * @property telemetry whether the SDK reports the outcome of its relay connections to the broker.
  *   It is on by default. With false nothing is recorded, kept or sent, the public-address lookup
  *   that labels the reports is not made, no client identifier is created, and requests to the
  *   broker carry no client or session identifier. Relaying works the same either way. The README
  *   lists what the reports carry.
+ * @property logger receives the connection engine's log lines, in order, on a thread of the SDK's
+ *   that is used for nothing else, so it may take its time and may call back into [OpenRung].
+ *   The lines name relays and broker endpoints, never the destinations of the application's
+ *   traffic. Null discards them, which is what a release build wants. It is the last parameter,
+ *   so it can be written as a trailing lambda.
  */
 public class OpenRungConfig @JvmOverloads constructor(
     public val hosts: List<String>,
     public val mode: OpenRungMode = OpenRungMode.AUTO,
     public val brokerUrl: String? = null,
-    public val logger: ((String) -> Unit)? = null,
     public val telemetry: Boolean = true,
-)
+    public val logger: ((String) -> Unit)? = null,
+) {
+    /**
+     * The four parameters the configuration had before [telemetry], in their order, for callers
+     * that pass the logger as the fourth argument. Telemetry is on.
+     */
+    public constructor(
+        hosts: List<String>,
+        mode: OpenRungMode,
+        brokerUrl: String?,
+        logger: ((String) -> Unit)?,
+    ) : this(hosts, mode, brokerUrl, true, logger)
+}
 
 /**
  * The SDK's loopback proxy, for an HTTP stack the OkHttp helper does not cover. The one port
