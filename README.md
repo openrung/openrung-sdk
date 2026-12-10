@@ -286,6 +286,34 @@ connection was for, which after a redirect is the redirect's target. Every
 other error is ignored: the SDK's proxy sees timeouts, refusals and lost
 connections itself. Nothing is retried.
 
+**An application that pins certificates reports the host itself.** When the
+application rejects the server in
+`urlSession(_:didReceive:completionHandler:)` by cancelling the challenge,
+the task ends with `NSURLErrorCancelled`, the same error as a task the
+application cancelled for any other reason, so `reportFailure(_:)` ignores
+it. Call `OpenRung.reportFailure(host:)` at the place where the server is
+rejected:
+
+```swift
+func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+          let trust = challenge.protectionSpace.serverTrust else {
+        return completionHandler(.performDefaultHandling, nil)
+    }
+    if myPinsAccept(trust) {
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    } else {
+        OpenRung.reportFailure(host: challenge.protectionSpace.host)
+        completionHandler(.cancelAuthenticationChallenge, nil)
+    }
+}
+```
+
+Pinning itself is unaffected: TLS is between the application and its
+backend whichever path the connection takes. (The OkHttp helper needs no
+such call, because a rejected pin is a TLS error there.)
+
 **A web view** does its own networking. Its data store takes the same
 configuration, before the first page is loaded:
 
@@ -338,6 +366,13 @@ screen.
   deleted**, as Keychain items do. An application installed again on the
   same device is the same installation to the broker. The telemetry client
   identifier is a file and is new.
+- **Applications that share a keychain access group can share the key.** The
+  key has a fixed tag and is stored in the application's default access
+  group, which is the first one in its `keychain-access-groups` entitlement,
+  or the application's own identifier when it has none. Two applications of
+  one developer whose first group is a shared one find the same key, and
+  are then one installation to the broker. Put an application's own group
+  first to keep them apart.
 - **Not yet run on a device.** In particular, what happens to the SDK's
   loopback proxy after iOS has kept the application suspended for a long
   time has not been verified.

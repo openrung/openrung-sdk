@@ -35,6 +35,15 @@ final class DeclaredHostsTests: XCTestCase {
         XCTAssertFalse(hosts.matches("CDN.example.org"))
     }
 
+    /// The core trims every kind of space around a name, line ends included.
+    func testSpaceAndLineEndsAroundANameAreIgnored() {
+        let hosts = DeclaredHosts(["\tapi.example.org\n", "\r\n *.cdn.example.org \u{00a0}"])
+        XCTAssertTrue(hosts.matches("api.example.org"))
+        XCTAssertTrue(hosts.matches("\n api.example.org.\r\n"))
+        XCTAssertTrue(hosts.matches("a.cdn.example.org\n"))
+        XCTAssertEqual(hosts.matchDomains, ["api.example.org", "cdn.example.org"])
+    }
+
     func testNoPatternsMatchNothing() {
         XCTAssertFalse(DeclaredHosts([]).matches("api.example.org"))
         XCTAssertEqual(DeclaredHosts([]).matchDomains, [])

@@ -46,7 +46,7 @@ struct DeclaredHosts: Sendable, Equatable {
     }
 
     private static func normalize(_ host: String) -> String {
-        var name = host.trimmingCharacters(in: .whitespaces).lowercased()
+        var name = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if name.hasSuffix(".") {
             name.removeLast()
         }

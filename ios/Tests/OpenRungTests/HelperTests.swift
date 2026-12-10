@@ -216,6 +216,19 @@ final class HelperTests: XCTestCase {
         XCTAssertTrue(core.reported.isEmpty, "\(core.reported)")
     }
 
+    /// An application that pins certificates rejects the server by cancelling the challenge, and
+    /// its task then ends as cancelled, like any task the application cancels. The helper cannot
+    /// tell the two apart and reports neither; the application reports the host itself.
+    func testARejectedServerIsTheApplicationsToReport() {
+        controller.reportFailure(URLError(.cancelled, userInfo: [
+            NSURLErrorFailingURLErrorKey: URL(string: "https://api.example.invalid/")!,
+        ]))
+        XCTAssertTrue(core.reported.isEmpty)
+
+        controller.reportFailure(host: "api.example.invalid")
+        XCTAssertEqual(core.reported, ["api.example.invalid"])
+    }
+
     func testEveryHandshakeFailureCodeIsReported() {
         let codes = [
             NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateHasBadDate,

@@ -82,7 +82,13 @@ extension OpenRung {
     ///
     /// Every other error is ignored: a timeout, a refused or lost connection and a failed name
     /// lookup are seen by the SDK's proxy itself, and an error for a host that is not declared
-    /// is not the SDK's business. The host is the one the failing connection was for, which
+    /// is not the SDK's business.
+    ///
+    /// A cancelled task is ignored too, and that includes one the application cancelled itself
+    /// by rejecting the server in `urlSession(_:didReceive:completionHandler:)`, as an
+    /// application that pins certificates does: the task ends with `NSURLErrorCancelled`, which
+    /// says nothing about why. Such an application calls ``reportFailure(host:)`` where it
+    /// rejects the server. The host is the one the failing connection was for, which
     /// after a redirect is the redirect's target. Nothing is retried, and the error is not
     /// changed.
     public static func reportFailure(_ error: any Error) {
