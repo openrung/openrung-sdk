@@ -109,7 +109,8 @@ public object OpenRung {
      *
      * The first call in a process loads the SDK's native library, which takes a moment; call it
      * off the main thread if start-up time matters. Nothing is sent anywhere by starting: in
-     * [OpenRungMode.AUTO] a broker is first contacted when a declared host needs a relay.
+     * [OpenRungMode.AUTO] nothing is contacted until a declared host needs a relay. The README
+     * lists what is contacted then, and what the engine's telemetry carries.
      *
      * @return false when the SDK cannot run on this device (its native library did not load).
      *   The application's networking is unaffected: connections made through the helper go
