@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MPL-2.0
+#
+# Modules the Android and iOS builds of this binding link beyond the ones
+# sdkcore has reviewed (linked-modules.txt in the pinned sdkcore), each with
+# the license it was reviewed under. scripts/license-gate.sh fails a build
+# that links a module in neither list, so a new dependency is a deliberate
+# edit here, made together with THIRD_PARTY_NOTICES.md.
+#
+# The same rule as in sdkcore applies: only licenses that allow embedding in
+# an application under any license.
+#
+# Format: <module path> <license>
+
+# The code gomobile generates imports this module's bind packages.
+golang.org/x/mobile                       BSD-3-Clause
