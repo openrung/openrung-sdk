@@ -53,6 +53,9 @@ dependencies {
 }
 ```
 
+The helper is compiled and tested against OkHttp 4.12. It uses only API that
+OkHttp 5 kept, and has been run in an application on 5.5.
+
 The AAR's manifest adds two normal permissions, `INTERNET` and
 `ACCESS_NETWORK_STATE`, and its consumer rules keep what a code shrinker must
 keep.
@@ -118,6 +121,17 @@ started, is in `OFF`, or cannot run on the device, the client connects
 exactly as it would without the helper: `OFF` and `stop()` take the SDK out
 of the path completely. A connection that is already open keeps the path it
 was opened on until the client closes it.
+
+To move the open connections as well after changing the mode, evict the
+client's pool:
+
+```kotlin
+client.connectionPool.evictAll()   // not on the main thread
+```
+
+Closing a TLS connection writes to the network, so on the main thread this
+throws `NetworkOnMainThreadException` where strict mode is on. Clients made
+with `client.newBuilder()` share the pool.
 
 For another HTTP stack, `OpenRung.proxy` is the endpoint: host, port, user
 name and password. The one port speaks HTTP `CONNECT` and SOCKS5, and both
