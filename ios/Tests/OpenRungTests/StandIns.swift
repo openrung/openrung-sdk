@@ -226,3 +226,35 @@ extension URLSession {
         }
     }
 }
+
+/// A name that resolves to this machine, for tests that need a destination with a name: the
+/// proxy is handed names and resolves them itself, and the system sends `localhost` itself and
+/// loopback addresses around any proxy. Not every machine resolves it; CI adds it to the hosts
+/// file.
+enum LoopbackName {
+    static let name = "api.localhost"
+
+    /// Skips the test where the name does not resolve to this machine.
+    static func require() throws {
+        var hints = addrinfo()
+        hints.ai_socktype = SOCK_STREAM
+        var result: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(name, nil, &hints, &result) == 0, let first = result else {
+            throw XCTSkip("\(name) does not resolve on this machine; add it to the hosts file as 127.0.0.1")
+        }
+        defer { freeaddrinfo(result) }
+        var loopback = false
+        var entry: UnsafeMutablePointer<addrinfo>? = first
+        while let current = entry {
+            if current.pointee.ai_family == AF_INET {
+                current.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                    loopback = loopback || UInt32(bigEndian: $0.pointee.sin_addr.s_addr) >> 24 == 127
+                }
+            }
+            entry = current.pointee.ai_next
+        }
+        guard loopback else {
+            throw XCTSkip("\(name) does not resolve to this machine")
+        }
+    }
+}

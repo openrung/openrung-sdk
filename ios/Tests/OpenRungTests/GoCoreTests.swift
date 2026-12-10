@@ -52,10 +52,7 @@ final class GoCoreTests: XCTestCase {
     private var controller: Controller!
     private let platform = FakePlatform()
 
-    /// A name that resolves to this machine. The proxy is handed names and resolves them
-    /// itself, and the system sends `localhost` itself around any proxy, so the tests need
-    /// another one. Not every machine resolves it; CI adds it to the hosts file.
-    private static let loopbackName = "api.localhost"
+    private static let loopbackName = LoopbackName.name
 
     /// Records, for each finished task, whether its connection went through a proxy.
     private final class Paths: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
@@ -79,26 +76,7 @@ final class GoCoreTests: XCTestCase {
 
     /// The backend's URL by name, or a skip where the name does not resolve to this machine.
     private func namedURL() throws -> String {
-        var hints = addrinfo()
-        hints.ai_socktype = SOCK_STREAM
-        var result: UnsafeMutablePointer<addrinfo>?
-        guard getaddrinfo(Self.loopbackName, nil, &hints, &result) == 0, let first = result else {
-            throw XCTSkip("\(Self.loopbackName) does not resolve on this machine; add it to the hosts file as 127.0.0.1")
-        }
-        defer { freeaddrinfo(result) }
-        var loopback = false
-        var entry: UnsafeMutablePointer<addrinfo>? = first
-        while let current = entry {
-            if current.pointee.ai_family == AF_INET {
-                current.pointee.ai_addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
-                    loopback = loopback || UInt32(bigEndian: $0.pointee.sin_addr.s_addr) >> 24 == 127
-                }
-            }
-            entry = current.pointee.ai_next
-        }
-        guard loopback else {
-            throw XCTSkip("\(Self.loopbackName) does not resolve to this machine")
-        }
+        try LoopbackName.require()
         return "http://\(Self.loopbackName):\(server.port)/"
     }
 
