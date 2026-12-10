@@ -14,12 +14,14 @@ import javax.net.ssl.SSLException
 import okhttp3.Authenticator
 import okhttp3.Credentials
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
 /**
- * Sends this client's HTTPS connections through the OpenRung SDK. Call it once, on the builder of
- * the client the application shares, after the application's own proxy settings if it has any:
+ * Sends this client's HTTPS connections to the declared hosts through the OpenRung SDK. Call it
+ * once, on the builder of the client the application shares, after the application's own proxy
+ * settings if it has any:
  *
  * ```
  * val client = OkHttpClient.Builder()
@@ -29,8 +31,11 @@ import okhttp3.OkHttpClient
  * ```
  *
  * What it sets:
- * - a proxy selector that sends `https` (and `wss`) requests to the SDK's loopback proxy and
- *   everything else direct, replacing any proxy or proxy selector set before;
+ * - a proxy selector that sends `https` (and `wss`) requests for the declared hosts
+ *   ([OpenRungConfig.hosts]) to the SDK's loopback proxy and leaves everything else to the
+ *   platform's default selector, which is what a client uses when it is given none and is what
+ *   applies the device's HTTP proxy setting. It replaces any proxy or proxy selector the
+ *   application set before;
  * - a proxy authenticator that gives the SDK's proxy the credentials of this process, and gives
  *   no other proxy anything;
  * - two interceptors that report a TLS handshake failure on a new connection to the SDK
@@ -43,17 +48,24 @@ import okhttp3.OkHttpClient
  *
  * The helper can be applied at any time, before [OpenRung.start] too. While the SDK is not
  * started, is started in [OpenRungMode.OFF], or cannot run on this device, the client connects
- * exactly as it would without the helper.
+ * as one with no proxy settings of its own does.
  */
 public fun OkHttpClient.Builder.openRung(): OkHttpClient.Builder =
-    OkHttpWiring(endpoint = OpenRung.controller::routingProxy, reportFailure = OpenRung::reportFailure).applyTo(this)
+    OkHttpWiring(
+        endpoint = OpenRung.controller::routingProxy,
+        declared = OpenRung.controller::declares,
+        reportFailure = OpenRung::reportFailure,
+    ).applyTo(this)
 
 /**
  * @param endpoint the SDK's proxy while connections should go through it, and null while they
  *   should not. It is asked for every new connection, so it must be cheap.
+ * @param declared whether a host is one the SDK was asked to carry. Only connections to those
+ *   go to the proxy. It is asked for every new connection as well.
  */
 internal class OkHttpWiring(
     private val endpoint: () -> OpenRungProxy?,
+    private val declared: (String) -> Boolean,
     private val reportFailure: (String) -> Unit,
 ) {
     /**
@@ -88,12 +100,24 @@ internal class OkHttpWiring(
         override fun select(uri: URI?): List<Proxy> {
             requireNotNull(uri) { "uri must not be null" }
             // Plain HTTP through an HTTP proxy is not a tunnel, and the SDK's proxy carries only
-            // tunnels. It goes direct.
-            val chosen = if (uri.scheme.equals("https", ignoreCase = true)) proxy() else null
-            return listOf(chosen ?: Proxy.NO_PROXY)
+            // tunnels. A host that is not declared the SDK would only dial direct itself, and in
+            // between the application would lose its own name resolution and get the proxy's
+            // errors in place of the network's. Both are left to the platform's selector, as
+            // in a client that was given none, so the device's proxy setting still applies.
+            // java.net.URI has no host for a name it does not take for a server name, one with
+            // an underscore for instance, which the core and OkHttp both accept. OkHttp's own
+            // reading of the URI gives the name the connection is for.
+            val host = uri.host ?: uri.toHttpUrlOrNull()?.host
+            val ours = uri.scheme.equals("https", ignoreCase = true) && host != null && declared(host)
+            val chosen = if (ours) proxy() else null
+            if (chosen != null) return listOf(chosen)
+            return getDefault()?.select(uri)?.takeUnless { it.isEmpty() } ?: listOf(Proxy.NO_PROXY)
         }
 
-        override fun connectFailed(uri: URI?, address: SocketAddress?, failure: IOException?) = Unit
+        override fun connectFailed(uri: URI?, address: SocketAddress?, failure: IOException?) {
+            // The platform's selector hears about its own proxies only.
+            if (address != known?.proxy?.address()) getDefault()?.connectFailed(uri, address, failure)
+        }
     }
 
     private val authenticator = Authenticator { route, response ->

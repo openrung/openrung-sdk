@@ -3,8 +3,12 @@
 package org.openrung.sdk
 
 import java.io.IOException
+import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -14,6 +18,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import okhttp3.Address
 import okhttp3.CertificatePinner
 import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -57,6 +62,9 @@ class OkHttpWiringTest {
     private var endpointLookups = 0
     private var endpoint: OpenRungProxy? = null
 
+    // The backend is "localhost" to the client, and declared unless a test says otherwise.
+    private var declaredHosts = setOf("localhost")
+
     @Before
     fun start() {
         backend.useHttps(backendTls.sslSocketFactory(), false)
@@ -78,7 +86,13 @@ class OkHttpWiringTest {
             .sslSocketFactory(trusting.sslSocketFactory(), trusting.trustManager)
             .readTimeout(5, TimeUnit.SECONDS)
             .apply(configure)
-            .let { OkHttpWiring(endpoint = { endpointLookups++; endpoint }, reportFailure = reported::add).applyTo(it) }
+            .let {
+                OkHttpWiring(
+                    endpoint = { endpointLookups++; endpoint },
+                    declared = { it in declaredHosts },
+                    reportFailure = reported::add,
+                ).applyTo(it)
+            }
             .build()
 
     private fun OkHttpClient.get(server: MockWebServer): String =
@@ -110,6 +124,109 @@ class OkHttpWiringTest {
         plainBackend.enqueue(MockResponse().setBody("plain"))
         assertEquals("plain", client().get(plainBackend))
         assertTrue(proxy.requests.isEmpty())
+    }
+
+    @Test
+    fun anUndeclaredHostGoesDirectWithTheApplicationsOwnNameResolution() {
+        declaredHosts = setOf("api.example.org")
+        backend.enqueue(MockResponse().setBody("hello"))
+        val lookups = CopyOnWriteArrayList<String>()
+        val recording = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> = Dns.SYSTEM.lookup(hostname).also { lookups += hostname }
+        }
+        assertEquals("hello", client { dns(recording) }.get(backend))
+        assertTrue(proxy.requests.isEmpty())
+        assertEquals(listOf("localhost"), lookups.toList())
+    }
+
+    @Test
+    fun anUndeclaredHostFailsWithTheNetworksOwnErrors() {
+        declaredHosts = setOf("api.example.org")
+        val noDns = object : Dns {
+            override fun lookup(hostname: String): List<InetAddress> = throw UnknownHostException(hostname)
+        }
+        assertThrows(UnknownHostException::class.java) { client { dns(noDns) }.get(backend) }
+
+        // Nothing listens where the backend was.
+        val closed = backend.url("/")
+        backend.shutdown()
+        assertThrows(ConnectException::class.java) {
+            client().newCall(Request.Builder().url(closed).build()).execute()
+        }
+        assertTrue(proxy.requests.isEmpty())
+        assertEquals(emptyList<String>(), reported.toList())
+    }
+
+    @Test
+    fun aDeclaredNameThatJavaNetUriDoesNotTakeForAHostStillGoesThroughTheProxy() {
+        // The core accepts an underscore in a declared name and so does OkHttp, but
+        // java.net.URI, which is what a proxy selector is given, reports no host for it.
+        declaredHosts = setOf("api_test.example.org")
+        val uri = "https://api_test.example.org/".toHttpUrl().toUri()
+        assertNull(uri.host)
+        val selector = client().proxySelector
+        assertEquals(java.net.Proxy.Type.HTTP, selector.select(uri).single().type())
+        assertEquals(
+            listOf(java.net.Proxy.NO_PROXY),
+            selector.select("https://other_name.example.org/".toHttpUrl().toUri()),
+        )
+    }
+
+    @Test
+    fun whatTheSdkDoesNotCarryIsLeftToThePlatformsProxySelector() {
+        // The platform's selector is what applies the device's proxy setting.
+        val deviceProxy = java.net.Proxy(java.net.Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9))
+        val asked = CopyOnWriteArrayList<URI>()
+        val failed = CopyOnWriteArrayList<SocketAddress>()
+        val platform = object : ProxySelector() {
+            override fun select(uri: URI): List<java.net.Proxy> = listOf(deviceProxy).also { asked += uri }
+            override fun connectFailed(uri: URI, address: SocketAddress, failure: IOException) { failed += address }
+        }
+        val before = ProxySelector.getDefault()
+        ProxySelector.setDefault(platform)
+        try {
+            val selector = client().proxySelector
+            val declared = URI("https://localhost/")
+            val undeclared = URI("https://elsewhere.example/")
+            val plain = URI("http://localhost/")
+
+            assertEquals(java.net.Proxy.Type.HTTP, selector.select(declared).single().type())
+            assertTrue(selector.select(declared).single() != deviceProxy)
+            assertEquals(listOf(deviceProxy), selector.select(undeclared))
+            assertEquals(listOf(deviceProxy), selector.select(plain))
+            assertEquals(listOf(undeclared, plain), asked.toList())
+
+            // A failure of the SDK's proxy is not the platform's business; one of its own is.
+            val failure = IOException("refused")
+            selector.connectFailed(declared, InetSocketAddress("127.0.0.1", proxy.port), failure)
+            assertTrue(failed.isEmpty())
+            selector.connectFailed(undeclared, deviceProxy.address(), failure)
+            assertEquals(listOf(deviceProxy.address()), failed.toList())
+
+            // Stopped: everything is the platform's.
+            endpoint = null
+            assertEquals(listOf(deviceProxy), selector.select(declared))
+
+            // No platform selector at all: direct.
+            ProxySelector.setDefault(null)
+            assertEquals(listOf(java.net.Proxy.NO_PROXY), selector.select(undeclared))
+        } finally {
+            ProxySelector.setDefault(before)
+        }
+    }
+
+    @Test
+    fun theClientFollowsTheDeclaredHostsOfALaterStart() {
+        repeat(2) { backend.enqueue(MockResponse().setBody("hello")) }
+        val client = client()
+        declaredHosts = emptySet()
+        assertEquals("hello", client.get(backend))
+        assertTrue(proxy.requests.isEmpty())
+
+        declaredHosts = setOf("localhost")
+        client.connectionPool.evictAll()
+        assertEquals("hello", client.get(backend))
+        assertEquals(1, proxy.requests.size)
     }
 
     @Test
