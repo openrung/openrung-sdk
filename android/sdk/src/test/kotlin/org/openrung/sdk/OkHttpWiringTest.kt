@@ -15,6 +15,7 @@ import javax.net.ssl.SSLPeerUnverifiedException
 import okhttp3.Address
 import okhttp3.CertificatePinner
 import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -151,6 +152,21 @@ class OkHttpWiringTest {
         }
         assertTrue(proxy.requests.isEmpty())
         assertEquals(emptyList<String>(), reported.toList())
+    }
+
+    @Test
+    fun aDeclaredNameThatJavaNetUriDoesNotTakeForAHostStillGoesThroughTheProxy() {
+        // The core accepts an underscore in a declared name and so does OkHttp, but
+        // java.net.URI, which is what a proxy selector is given, reports no host for it.
+        declaredHosts = setOf("api_test.example.org")
+        val uri = "https://api_test.example.org/".toHttpUrl().toUri()
+        assertNull(uri.host)
+        val selector = client().proxySelector
+        assertEquals(java.net.Proxy.Type.HTTP, selector.select(uri).single().type())
+        assertEquals(
+            listOf(java.net.Proxy.NO_PROXY),
+            selector.select("https://other_name.example.org/".toHttpUrl().toUri()),
+        )
     }
 
     @Test

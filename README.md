@@ -114,14 +114,15 @@ val client = OkHttpClient.Builder()
 `openRung()` points the client's HTTPS connections to the declared hosts at
 the SDK's proxy, gives that proxy this process's credentials, and reports
 TLS handshake failures on new connections to the SDK. Connections to every
-other host are left untouched: they never reach the proxy, and they resolve,
-connect and fail exactly as they do without the SDK. Apply it last: it
-replaces a proxy, proxy selector or proxy authenticator set earlier.
+other host never reach the SDK's proxy: they go direct, resolve with the
+client's own `Dns` and fail with the network's own errors. Apply it last: it
+replaces a proxy, proxy selector or proxy authenticator set earlier, and
+with them the client's default of following the device's HTTP proxy setting.
 
 It can be applied at any time, before `start` too. While the SDK is not
-started, is in `OFF`, or cannot run on the device, the client connects
-exactly as it would without the helper: `OFF` and `stop()` take the SDK out
-of the path completely. A connection that is already open keeps the path it
+started, is in `OFF`, or cannot run on the device, every connection of the
+client goes direct: `OFF` and `stop()` take the SDK out of the path
+completely. A connection that is already open keeps the path it
 was opened on until the client closes it.
 
 After changing the mode, the client's idle connections can be closed so that
@@ -187,10 +188,15 @@ to the SDK. Plain `http` requests go direct and are never carried through a
 relay. The SDK carries TCP only, so there is no HTTP/3 through it.
 
 For a declared host, the SDK does the name lookup and opens the connection,
-so the client's custom `Dns` and the device's own HTTP proxy setting are not
-applied to it, and a failure to connect arrives as the proxy's refusal of
-`CONNECT` (an `IOException`), not as `UnknownHostException` or
-`ConnectException`. Both still apply to every other host, as without the SDK.
+so the client's custom `Dns` is not applied to it, and a failure to connect
+arrives as the proxy's refusal of `CONNECT` (an `IOException`), not as
+`UnknownHostException` or `ConnectException`. For every other host the
+client's `Dns` and the network's own errors are what they are without the
+SDK.
+
+The device's own HTTP proxy setting is not applied to any connection of a
+client the helper was applied to, declared host or not, started or not: the
+helper's proxy selector takes the place of the one that reads that setting.
 
 ### The SDK never retries, and never sends application data twice
 

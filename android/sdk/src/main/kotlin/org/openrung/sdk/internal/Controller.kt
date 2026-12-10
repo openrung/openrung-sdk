@@ -87,8 +87,8 @@ internal class Controller(private val loadCore: () -> Core) {
 
     /**
      * Whether [host] is one of the declared hosts of a started SDK that can use a relay. The
-     * helpers hand the proxy connections to these hosts only; every other connection is left
-     * exactly as it would be without the SDK. Never loads the core and never blocks.
+     * helpers hand the proxy connections to these hosts only; every other connection goes
+     * direct. Never loads the core and never blocks.
      */
     fun declares(host: String): Boolean = declared?.matches(host) == true
 
