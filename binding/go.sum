@@ -36,8 +36,8 @@ github.com/openrung/openrung/connectcore v0.18.1 h1:RyJMkD6jjTBpOHNONVbuQnnXLtgu
 github.com/openrung/openrung/connectcore v0.18.1/go.mod h1:eASJ2IVbSN9L1+rWmpTDJodXoZEsAmutvtU0kPIc7LU=
 github.com/openrung/openrung/punchcore v0.2.0 h1:wBoTVFw2TMmjlCl2D/d+ZwJ+Nxt2bi8okW38EjVKMK8=
 github.com/openrung/openrung/punchcore v0.2.0/go.mod h1:ngh0ZjATF0dujNXQq67Jj1a/ZSsXd781o8S1aYm3ehA=
-github.com/openrung/openrung/sdkcore v0.2.2 h1:bcu7OmCIJXZTjM3Zhnu1395mNQ+f9QThD3PrtK3fIkI=
-github.com/openrung/openrung/sdkcore v0.2.2/go.mod h1:sBOLF3c9/SuOnQ/uxK5WqTUj0psnXVDoqxgC2VdwhBM=
+github.com/openrung/openrung/sdkcore v0.2.3 h1:EohGrlwR5jZP0m9NKfb3/K2WxDKXAh/tts4ZSrz14JY=
+github.com/openrung/openrung/sdkcore v0.2.3/go.mod h1:sBOLF3c9/SuOnQ/uxK5WqTUj0psnXVDoqxgC2VdwhBM=
 github.com/openrung/openrung/wsscore v0.8.0 h1:ViVk0FK6sz8L67ZNCJ71FpQteLxr/g/f7uH80diVP8E=
 github.com/openrung/openrung/wsscore v0.8.0/go.mod h1:Oq8YqPljfFaELAzxOU5M2oXnBFUOKF8Mzj9j5ZtjILk=
 github.com/openrung/xray-core v1.260327.0-openrung.1 h1:vtWOB8XiO4A1ALWWwZRMri6GU/PY6M+b53lfXq10sWw=

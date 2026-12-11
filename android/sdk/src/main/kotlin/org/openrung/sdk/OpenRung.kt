@@ -16,7 +16,8 @@ public enum class OpenRungMode(internal val wire: String) {
     /**
      * Every connection to a declared host goes through a relay. It waits for one and fails when
      * none can be reached; it never falls back to the direct path. The relay connection is
-     * established when the SDK is started, not when it is first needed.
+     * established when the SDK is started, not when it is first needed. The one exception is a
+     * connection to port 80: plain HTTP is something a relay could read, so it always goes direct.
      */
     ALWAYS("always"),
 
