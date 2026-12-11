@@ -158,9 +158,6 @@ jobs:
             | sort_by(.version) | last | .phones[0].udid')"
           test -n "$device" && test "$device" != null
           xcrun simctl list devices available | grep "$device"
-          # Start the simulator and wait until it has finished booting.
-          xcrun simctl boot "$device" || true
-          xcrun simctl bootstatus "$device" -b
           # The web view test is left out here. A web view's first page from
           # the network takes seconds to begin in a test process and, on this
           # runner, sometimes many minutes; that is its own start-up, with or

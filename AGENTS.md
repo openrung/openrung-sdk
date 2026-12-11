@@ -94,7 +94,7 @@ in `scripts/build-android.sh`; for iOS, macOS with Xcode.
   look for a relay and contact the real service. Tests start the real core
   in `off` only, and reach its proxy through `ProxyOnlyCore`, which keeps
   the engine out of reach.
-- Tests that hand the proxy a name use `api.localhost`, and skip where it
+- Tests that hand the real core's proxy a name use `api.localhost`, and skip where it
   does not resolve to the machine; CI adds it to the hosts file. The
   Keychain test skips too (a package's test process has no keychain); the
   sample app is where the key is exercised.
