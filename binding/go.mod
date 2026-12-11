@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/openrung/openrung/connectcore v0.18.1
-	github.com/openrung/openrung/sdkcore v0.2.3
+	github.com/openrung/openrung/sdkcore v0.2.4
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 )
 

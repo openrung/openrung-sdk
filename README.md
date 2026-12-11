@@ -47,7 +47,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.3.1.aar"))
+    implementation(files("libs/openrung-sdk-android-0.3.2.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -380,9 +380,15 @@ screen.
   SDK unless the connection is seen to drop in between; what was learned
   about the direct path on the first then holds on the second until the
   next change.
-- **Not yet run on a device.** In particular, what happens to the SDK's
-  loopback proxy after iOS has kept the application suspended for a long
-  time has not been verified.
+- **After a suspension.** iOS may take the loopback proxy's listening
+  socket away from an application it has kept suspended. The core then
+  binds the same port again, so sessions that hold the proxy configuration
+  keep working. A request to a declared host made in the first seconds
+  after the application returns can still fail once with "could not
+  connect"; the SDK does not send it again, as with any failed request.
+- **Little run on a device.** The suspension above was checked by hand on
+  one device. A switch between Wi-Fi and mobile data and the Secure Enclave
+  key have not been checked on one.
 
 ## What a developer must know
 
