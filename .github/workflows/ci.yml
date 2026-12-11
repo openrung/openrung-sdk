@@ -158,9 +158,15 @@ jobs:
             | sort_by(.version) | last | .phones[0].udid')"
           test -n "$device" && test "$device" != null
           xcrun simctl list devices available | grep "$device"
+          # The web view test is left out here. A web view's first page from
+          # the network takes seconds to begin in a test process and, on this
+          # runner, sometimes many minutes; that is its own start-up, with or
+          # without a proxy. Run it on a Mac when the helper or the proxy
+          # configuration changes (AGENTS.md).
           xcodebuild test -scheme OpenRung \
             -destination "platform=iOS Simulator,id=$device" \
             -parallel-testing-enabled NO \
+            -skip-testing:OpenRungTests/WebViewTests \
             -derivedDataPath "$RUNNER_TEMP/package"
 
       - name: Sample app

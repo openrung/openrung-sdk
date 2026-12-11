@@ -94,10 +94,14 @@ in `scripts/build-android.sh`; for iOS, macOS with Xcode.
   look for a relay and contact the real service. Tests start the real core
   in `off` only, and reach its proxy through `ProxyOnlyCore`, which keeps
   the engine out of reach.
-- Tests that hand the proxy a name use `api.localhost`, and skip where it
+- Tests that hand the real core's proxy a name use `api.localhost`, and skip where it
   does not resolve to the machine; CI adds it to the hosts file. The
   Keychain test skips too (a package's test process has no keychain); the
   sample app is where the key is exercised.
+- CI does not run `WebViewTests`: a web view's first page takes minutes to
+  begin on the runner, whatever the SDK does. Run the whole suite on a Mac,
+  where that test takes seconds, whenever the helper, the proxy
+  configuration or `DeclaredHosts` changes.
 - A session's proxy configuration is fixed when the session is created, and
   the system's host matching is wider than the SDK's. `HelperTests` pins
   both as measured; if a new iOS changes them, change the README with the
