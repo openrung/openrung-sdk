@@ -34,11 +34,16 @@ final class WebViewTests: XCTestCase {
         }
     }
 
-    /// The declared host has a name that resolves. With a name that does not exist, the web
-    /// view was seen to open the connection through the proxy at once and then hold it, for
-    /// seconds on one machine and for minutes on another, before sending its request or opening
-    /// a second connection. Why it waits was not established; a name that resolves keeps the
-    /// test from depending on it.
+    /// The first page a web view loads from the network in a process takes it seconds to begin,
+    /// and on a slow machine minutes: it starts its helper processes first. That is the web
+    /// view's own start-up, and has nothing to do with a proxy. It is the same with no proxy
+    /// configuration at all, and in a test process, which has no application around it, it is
+    /// far longer than in an application, where the first page through the SDK's proxy
+    /// begins within half a second. While it lasts, a connection the web view has already
+    /// opened through the proxy for the page simply waits.
+    ///
+    /// So the test pays for the start-up first, with a page that comes straight from a server
+    /// on this machine, and says how long it took. What follows is then about the proxy alone.
     @MainActor
     func testAWebViewLoadsADeclaredHostThroughTheProxyAndOthersAroundIt() async throws {
         try LoopbackName.require()
@@ -47,6 +52,7 @@ final class WebViewTests: XCTestCase {
         let core = FakeCore(proxyPort: proxy.port)
         let controller = Controller(loadCore: { core })
         _ = try controller.start(OpenRungConfig(hosts: [LoopbackName.name]), platform: FakePlatform())
+        let server = try LocalServer(body: "<html><body>around the proxy</body></html>")
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -55,24 +61,34 @@ final class WebViewTests: XCTestCase {
         let navigation = Navigation()
         webView.navigationDelegate = navigation
 
+        // The web view's start-up, on a destination the proxy configuration does not cover.
+        let startUp = Date()
+        let first = await load("http://127.0.0.1:\(server.port)/first", in: webView, navigation)
+        if case .failure(let error) = first {
+            XCTFail("the first page did not load: \(error)")
+        }
+        print(String(format: "WebViewTests: the web view's first page took %.1f s", Date().timeIntervalSince(startUp)))
+        XCTAssertTrue(proxy.connects.isEmpty, "an undeclared destination reached the proxy")
+
         // The page exists only in the stand-in proxy, whatever listens on this machine's port 80.
+        let throughProxy = Date()
         let declared = await load("http://\(LoopbackName.name)/page", in: webView, navigation)
         if case .failure(let error) = declared {
             XCTFail("the declared host did not load: \(error)")
         }
+        print(String(format: "WebViewTests: the declared host's page took %.1f s", Date().timeIntervalSince(throughProxy)))
         // The web view may open more than one connection; each is for the declared host.
         XCTAssertEqual(Set(proxy.targets), ["\(LoopbackName.name):80"])
         XCTAssertEqual(proxy.requests.first, "GET /page HTTP/1.1")
         let text = try await webView.evaluateJavaScript("document.body.innerText") as? String
         XCTAssertEqual(text, "through the proxy")
 
-        // An undeclared destination is left to the web view: it loads, and not through the proxy.
-        let server = try LocalServer(body: "<html><body>around the proxy</body></html>")
+        // An undeclared destination is still left to the web view, and not sent to the proxy.
         let other = await load("http://127.0.0.1:\(server.port)/other", in: webView, navigation)
         if case .failure(let error) = other {
             XCTFail("the undeclared destination did not load: \(error)")
         }
-        XCTAssertEqual(server.requests.first, "GET /other HTTP/1.1")
+        XCTAssertEqual(server.requests, ["GET /first HTTP/1.1", "GET /other HTTP/1.1"])
         XCTAssertEqual(Set(proxy.targets), ["\(LoopbackName.name):80"], "an undeclared destination reached the proxy")
     }
 }
