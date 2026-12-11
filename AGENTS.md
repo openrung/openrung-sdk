@@ -32,7 +32,10 @@ wrappers and a sample app. It pins released versions of the core.
 | `binding/` | Go module: the gomobile surface over `sdkcore`. Pins `sdkcore`, `connectcore`, `golang.org/x/mobile`, and repeats the Xray-core `replace`. |
 | `android/sdk/` | Kotlin library (`org.openrung.sdk`): configuration, the Keystore installation key, state as a `Flow`, network callbacks, the OkHttp helper. Its AAR also carries the Go core. |
 | `android/sample/` | Sample application. |
-| `scripts/` | `build-android.sh` (Go core, then AAR), `license-gate.sh`, `license-gate-selftest.sh`. |
+| `Package.swift`, `ios/Sources/OpenRung/` | Swift package (module `OpenRung`): configuration, the Keychain installation key, state as an `AsyncStream`, the network path monitor, the `URLSession` helper. It links the Go core from `ios/OpenRungCore.xcframework` (built, untracked). |
+| `ios/Tests/OpenRungTests/` | Its tests; they run on an iOS simulator. |
+| `ios/Sample/` | Sample application, with a hand-written Xcode project. |
+| `scripts/` | `build-android.sh` (Go core, then AAR), `build-ios.sh` (Go core as an XCFramework), `license-gate.sh`, `license-gate-selftest.sh`. |
 | `.github/workflows/` | Authoritative checks. |
 
 ## Design and changes
@@ -66,7 +69,7 @@ wrappers and a sample app. It pins released versions of the core.
 ## Validation
 
 Go from `binding/go.mod`, JDK 17, the Android SDK with the NDK version named
-in `scripts/build-android.sh`.
+in `scripts/build-android.sh`; for iOS, macOS with Xcode.
 
 | Run from | Checks |
 | --- | --- |
@@ -75,12 +78,30 @@ in `scripts/build-android.sh`.
 | Root | `sh scripts/build-android.sh` (all ABIs and the AAR), or `sh scripts/build-android.sh core` with `OPENRUNG_ANDROID_TARGETS=android/arm64` while iterating |
 | `android/` | `./gradlew :sdk:testDebugUnitTest :sdk:lintRelease :sample:assembleDebug` |
 | `android/`, with a device or emulator | `./gradlew :sdk:connectedDebugAndroidTest` |
+| Root, on macOS | `sh scripts/build-ios.sh`; `sh scripts/license-gate.sh built ios/OpenRungCore.xcframework` |
+| Root, on macOS | `xcodebuild test -scheme OpenRung -destination 'platform=iOS Simulator,name=<a simulator>' -parallel-testing-enabled NO` |
+| Root, on macOS | `xcodebuild build -project ios/Sample/OpenRungSample.xcodeproj -scheme OpenRungSample -destination 'generic/platform=iOS Simulator'` |
 
 - Gradle needs the Go core first (`build-android.sh core`); it says so if it
   is missing.
 - Unit tests do not load the Go core. The on-device tests do, and they are
   not part of CI: run them when the binding, the Keystore code, the network
   observer or the build changes.
+- The Swift tests need the Go core first (`build-ios.sh`) and load it. **Never
+  start the real core in a test in a mode that can use a relay** (`auto` or
+  `always`): a declared host whose direct connection fails there, for
+  instance because a name does not resolve on that machine, makes the core
+  look for a relay and contact the real service. Tests start the real core
+  in `off` only, and reach its proxy through `ProxyOnlyCore`, which keeps
+  the engine out of reach.
+- Tests that hand the proxy a name use `api.localhost`, and skip where it
+  does not resolve to the machine; CI adds it to the hosts file. The
+  Keychain test skips too (a package's test process has no keychain); the
+  sample app is where the key is exercised.
+- A session's proxy configuration is fixed when the session is created, and
+  the system's host matching is wider than the SDK's. `HelperTests` pins
+  both as measured; if a new iOS changes them, change the README with the
+  test.
 - Behaviour against a real broker and relays is tested where the core lives
   (the network lab in `openrung/openrung`), not here.
 - Report what ran and any skips.

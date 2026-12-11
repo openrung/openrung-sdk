@@ -16,3 +16,13 @@ captures/
 .cxx/
 
 .DS_Store
+
+# The Go core as gomobile builds it (scripts/build-ios.sh).
+/ios/OpenRungCore.xcframework/
+
+# Swift Package Manager and Xcode.
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/
+*.xcresult

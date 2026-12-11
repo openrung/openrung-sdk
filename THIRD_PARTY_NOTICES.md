@@ -31,12 +31,23 @@ an application supplies them, in the versions it already uses:
   Copyright JetBrains s.r.o. and contributors.
 - OkHttp (only for the OkHttp helper) — Apache-2.0, Copyright Square, Inc.
 
+### What the iOS package contains
+
+| Part | License |
+| --- | --- |
+| The Swift wrapper (module `OpenRung`) | MPL-2.0, this repository |
+| The Objective-C binding gomobile generates, inside `OpenRungCore.xcframework` | MPL-2.0 (generated from this repository) and BSD-3-Clause (`golang.org/x/mobile`) |
+| The Go core, one static library per slice of `OpenRungCore.xcframework`, linked into the application | The linked set in section 2 |
+
+The Swift wrapper uses only frameworks of the system.
+
 ## 2. What the Go core links
 
-This is the complete set of modules linked into `libgojni.so`, as the Go
-linker records it in the library (`go version -m libgojni.so`), at the
-versions in [`binding/go.mod`](binding/go.mod). It is the same on all four
-ABIs.
+This is the complete set of modules linked into the Go core, as the Go
+linker records it in each native library (`go version -m libgojni.so`; the
+same lines are in the iOS static libraries), at the versions in
+[`binding/go.mod`](binding/go.mod). It is the same on all four Android ABIs
+and in every slice of the iOS XCFramework.
 
 ### 2.1 MPL-2.0 — notice and source pointer
 

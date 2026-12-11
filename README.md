@@ -16,15 +16,16 @@ for its users on networks that refuse the direct path to them**.
   Certificate pinning keeps working; a relay sees the destination host name
   and ciphertext.
 
-**Status: pre-release.** Android only so far (iOS is next). There is no
-published artifact: the AAR is built from this repository. The API may still
-change. The service side for third-party applications is not open yet; talk
+**Status: pre-release.** Android and iOS. There is no published artifact:
+the Android AAR and the iOS XCFramework are built from this repository. The
+iOS side has been run on the simulator only. The API may still change. The service side for third-party applications is not open yet; talk
 to the OpenRung Foundation before shipping an application with the SDK.
 
 The behaviour described here lives in the Go core,
 [`sdkcore`](https://github.com/openrung/openrung/tree/main/sdkcore), in the
 main OpenRung repository. This repository is the part an application adds:
-the gomobile binding of that core, the Kotlin wrapper and a sample app.
+the gomobile binding of that core, the Kotlin and Swift wrappers and a sample
+app for each.
 
 ## Embedding on Android
 
@@ -46,7 +47,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.2.3.aar"))
+    implementation(files("libs/openrung-sdk-android-0.3.0.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -174,6 +175,214 @@ declared host that needs a relay fails until a later attempt succeeds.
 The sample app in [`android/sample`](android/sample) is all of the above on
 one screen.
 
+## Embedding on iOS
+
+Requirements: iOS 17.0, the first version whose sessions take a proxy with
+credentials and a list of hosts. The XCFramework carries the Go core for
+devices (`arm64`) and for the simulator (`arm64`, `x86_64`). It is a static
+library: the core is linked into the application.
+
+### 1. Build the core
+
+```bash
+sh scripts/build-ios.sh
+```
+
+It needs macOS with Xcode, and Go (the version in `binding/go.mod`). The
+result is `ios/OpenRungCore.xcframework`, which `Package.swift` at the root of
+this repository points at.
+
+### 2. Add it to the application
+
+Add this checkout as a local Swift package (in Xcode: File, Add Package
+Dependencies, Add Local) and link the product `OpenRung`. The package uses
+system frameworks only, and adds no entitlement and no network extension.
+
+### 3. Start it
+
+```swift
+import OpenRung
+
+@main
+struct MyApp: App {
+    init() {
+        _ = try? OpenRung.start(
+            OpenRungConfig(hosts: ["api.example.org", "*.cdn.example.org"])
+        )
+    }
+    // ...
+}
+```
+
+Hosts, modes, telemetry and what `start` sets off in each mode are as on
+Android, above. `OpenRungConfig` has the same fields: `hosts`, `mode`
+(`.auto`, `.always`, `.off`), `brokerURL`, `telemetry` and `logger`.
+
+- `start` throws `OpenRungConfigurationError` for a configuration the SDK
+  refuses, and a started SDK then keeps the one it had.
+- It returns `false` when the SDK cannot run in the process (its loopback
+  proxy could not be set up). The application's networking is then exactly
+  what it would be without the SDK.
+- **Start it before creating the sessions that should use it.** A session
+  keeps the proxy configuration it was created with.
+- Call `start` again to change the configuration, and `OpenRung.stop()` to
+  end the relay connection.
+
+### 4. Send the application's traffic through it
+
+One line on the configuration the application's sessions are made from:
+
+```swift
+let configuration = URLSessionConfiguration.default
+// ... the application's own configuration ...
+configuration.openRung()
+let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+```
+
+`openRung()` sets the configuration's `proxyConfigurations` to one entry: the
+SDK's loopback proxy, with this process's credentials, **for the declared
+hosts only**. Connections to every other host are left untouched: they never
+reach the proxy, and they resolve, connect and fail exactly as they do
+without the SDK. It replaces proxy configurations set earlier, and changes
+nothing else: no timeout, no retry, nothing about what is sent or received.
+
+While the SDK is not started, is in `.off`, or cannot run, `openRung()`
+changes nothing at all.
+
+**A session copies its configuration when it is created**, so:
+
+- a session created before `start` does not use the SDK;
+- after `OpenRung.stop()`, or a restart in `.off`, a session created earlier
+  keeps working, but it still sends its declared hosts to the loopback
+  proxy, which then opens them direct. The proxy does the name lookup for
+  those connections, and a failure arrives as the proxy's refusal, not as
+  the network's own error. To take the SDK out of a session's path
+  completely, create a new session;
+- after a restart with other hosts, a session created earlier still has the
+  old list. Create a new session.
+
+`URLSession.shared` cannot be configured, so requests made on it are not
+covered. Do not apply `openRung()` to a background configuration
+(`URLSessionConfiguration.background`): its transfers continue outside the
+process, where the SDK's proxy does not exist.
+
+**Report failed requests.** TLS is end to end, so a handshake that fails (a
+certificate that does not belong to the host, say) is visible only to the
+application. `URLSession` has no hook the SDK could add by itself, so the
+application passes its errors on, in one place:
+
+```swift
+func urlSession(_ session: URLSession, task: URLSessionTask,
+                didFinishCollecting metrics: URLSessionTaskMetrics) {
+    if let error = task.error { OpenRung.reportFailure(error) }
+}
+```
+
+A session delegate gets this call for every task of the session, whether the
+task was made with a completion handler, with `async`, or without either.
+`reportFailure` acts only on a TLS handshake failure (`NSURLError` codes
+-1200 to -1204) for a declared host, and names the host the failing
+connection was for, which after a redirect is the redirect's target. Every
+other error is ignored: the SDK's proxy sees timeouts, refusals and lost
+connections itself. Nothing is retried.
+
+**An application that pins certificates reports the host itself.** When the
+application rejects the server in
+`urlSession(_:didReceive:completionHandler:)` by cancelling the challenge,
+the task ends with `NSURLErrorCancelled`, the same error as a task the
+application cancelled for any other reason, so `reportFailure(_:)` ignores
+it. Call `OpenRung.reportFailure(host:)` at the place where the server is
+rejected:
+
+```swift
+func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+    guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+          let trust = challenge.protectionSpace.serverTrust else {
+        return completionHandler(.performDefaultHandling, nil)
+    }
+    if myPinsAccept(trust) {
+        completionHandler(.useCredential, URLCredential(trust: trust))
+    } else {
+        OpenRung.reportFailure(host: challenge.protectionSpace.host)
+        completionHandler(.cancelAuthenticationChallenge, nil)
+    }
+}
+```
+
+Pinning itself is unaffected: TLS is between the application and its
+backend whichever path the connection takes. (The OkHttp helper needs no
+such call, because a rejected pin is a TLS error there.)
+
+**A web view** does its own networking. Its data store takes the same
+configuration, before the first page is loaded:
+
+```swift
+webViewConfiguration.websiteDataStore.proxyConfigurations = OpenRung.proxyConfigurations
+```
+
+It can be set again after a later `start` or `stop()`; that may interrupt
+loads in flight.
+
+For another stack, `OpenRung.proxy` is the endpoint, as on Android, and
+`OpenRung.reportFailure(host:)` the report. A media player (`AVPlayer`)
+cannot be given a proxy, so what it loads stays direct.
+
+### 5. Show the state
+
+```swift
+for await state in OpenRung.states {
+    // .idle, .direct, .connecting, .relayed, .failed
+}
+```
+
+`OpenRung.state` is the current one. The states arrive a moment after the
+call that caused them.
+
+The sample app in [`ios/Sample`](ios/Sample) is all of the above on one
+screen.
+
+### What is different on iOS
+
+- **The system's host matching is wider than the SDK's.** It matches whole
+  labels in both directions: a declared name, every name below it and every
+  name above it. So for `api.example.org`, connections to `example.org` and
+  to `a.api.example.org` also go to the loopback proxy. The SDK applies its
+  exact rule there and opens them direct; they are never relayed.
+- **Plain `http` is not left out.** A proxy configuration has no setting for
+  the scheme, so an `http://` request to a declared host goes to the SDK's
+  proxy too, and the SDK treats it like any other connection to that host:
+  it can be carried through a relay, which, unlike with TLS, can then read
+  it. App Transport Security refuses plain HTTP unless the application has
+  opted out. Do not declare a host the application talks plain HTTP to.
+- **A refused connection** reaches the application as an `NSURLError` in
+  `NSURLErrorDomain`, typically "the network connection was lost" (-1005).
+  The system does not fall back to a direct connection.
+- **Timeouts.** `URLSession`'s request timeout is 60 seconds by default and
+  counts the time without any data, which covers the waits in "The first
+  request to a blocked host" below. An application that has set a shorter
+  one can see that first request fail.
+- **The installation key stays in the Keychain when the application is
+  deleted**, as Keychain items do. An application installed again on the
+  same device is the same installation to the broker. The telemetry client
+  identifier is a file and is new.
+- **Applications that share a keychain access group can share the key.** The
+  key has a fixed tag and is stored in the application's default access
+  group, which is the first one in its `keychain-access-groups` entitlement,
+  or the application's own identifier when it has none. Two applications of
+  one developer whose first group is a shared one find the same key, and
+  are then one installation to the broker. Put an application's own group
+  first to keep them apart.
+- **A change of network** is recognised by the interface the system prefers
+  and the routers of the path. Two networks that share both (two Wi-Fi
+  networks whose routers have the same addresses) are one network to the
+  SDK unless the connection is seen to drop in between; what was learned
+  about the direct path on the first then holds on the second until the
+  next change.
+- **Not yet run on a device.** In particular, what happens to the SDK's
+  loopback proxy after iOS has kept the application suspended for a long
+  time has not been verified.
+
 ## What a developer must know
 
 ### Only what goes through the helper is covered
@@ -184,13 +393,15 @@ view's own loading, `HttpURLConnection`, push, maps, an advertising or
 analytics library. Each of those needs its own handling, through
 `OpenRung.proxy`, or stays direct.
 
-Through the helper, only `https` (and `wss`) requests to declared hosts go
-to the SDK. Plain `http` requests go direct and are never carried through a
-relay. The SDK carries TCP only, so there is no HTTP/3 through it.
+Through the OkHttp helper, only `https` (and `wss`) requests to declared
+hosts go to the SDK. Plain `http` requests go direct and are never carried
+through a relay. On iOS the system does not tell the schemes apart; see
+"What is different on iOS". The SDK carries TCP only, so there is no HTTP/3
+through it.
 
-For a declared host, the SDK does the name lookup and opens the connection,
-so the client's custom `Dns` and the device's own HTTP proxy setting are not
-applied to it, and a failure to connect arrives as the proxy's refusal of
+On Android, for a declared host, the SDK does the name lookup and opens the
+connection, so the client's custom `Dns` and the device's own HTTP proxy
+setting are not applied to it, and a failure to connect arrives as the proxy's refusal of
 `CONNECT` (an `IOException`), not as `UnknownHostException` or
 `ConnectException`. Every other connection is left to the platform's default
 proxy selector, so the device's proxy setting applies to it as it does in a
@@ -259,9 +470,10 @@ complete response.
 ### One Go runtime per application
 
 The Go core is packaged by gomobile. An application cannot contain two
-gomobile libraries: each ships a native library named `libgojni.so` and the
-Java classes `go.Seq` and `go.Universe`, and the build fails on the
-duplicates. An application that already embeds a gomobile library cannot add
+gomobile libraries: on Android each ships a native library named
+`libgojni.so` and the Java classes `go.Seq` and `go.Universe`, and the build
+fails on the duplicates; on iOS two static Go libraries do not link into one
+binary. An application that already embeds a gomobile library cannot add
 this SDK as it is packaged today.
 
 ### Size
@@ -269,6 +481,10 @@ this SDK as it is packaged today.
 The Go core is about 17 MB of native code per ABI, about 6 MB compressed. An
 application distributed as an app bundle delivers one ABI to each device.
 The AAR with all four ABIs is about 26 MB.
+
+On iOS the core adds about 17.5 MB to the application's executable for
+devices, about 6 MB compressed. The XCFramework is larger (about 60 MB, 21 MB
+zipped) because it holds unlinked libraries for three architectures.
 
 ### What the SDK sends, and to whom
 
@@ -278,8 +494,10 @@ on there are four recipients, or three with telemetry off.
 
 - **An OpenRung broker.** Requests to find relays, and to enrol this
   installation with its public key. The key is a P-256 key in the Android
-  Keystore; it is generated on first use, never leaves the device, and is
-  lost with the application's data. The requests carry the SDK core's
+  Keystore, or on iOS in the Keychain (in the Secure Enclave where the device
+  has one); it is generated on first use and never leaves the device. On
+  Android it is lost with the application's data; on iOS it stays in the
+  Keychain when the application is deleted. The requests carry the SDK core's
   version and, with telemetry on, the client and session identifiers
   described below. Like any server, the broker sees the address a request
   comes from.
@@ -312,7 +530,7 @@ carries:
 - what the lookup above returned for the session, when it returned
   anything: **the device's public address, country, city, and its network
   operator** (AS number, provider and organization);
-- the SDK core's version, the platform (`sdk-android`), the operating system
+- the SDK core's version, the platform (`sdk-android` or `sdk-ios`), the operating system
   and CPU architecture, and the time zone and locale where the process
   environment names them;
 - how the step went: the stage and reason of a failure, the transport used,
@@ -327,7 +545,8 @@ or after the application has been started again. When two processes of one
 application run the SDK at the same time, the first keeps its events there
 and the other holds its own in memory.
 
-**`telemetry = false` in `OpenRungConfig` turns all of it off.** No event is
+**`telemetry = false` in `OpenRungConfig` (`telemetry: false` on iOS) turns
+all of it off.** No event is
 recorded, kept or sent, the lookup is not made, no client identifier is
 created, and requests to the broker carry no client or session identifier.
 A client identifier and unsent events that an earlier start left stay in the
@@ -336,7 +555,7 @@ checks are still contacted, as relaying needs them.
 
 The embedding application owns what it tells its users about this.
 
-The log (`OpenRungConfig.logger`) has the engine's lines, which name relays
+The log (`OpenRungConfig.logger`, on both platforms) has the engine's lines, which name relays
 and broker endpoints, and one line for each connection that a relay
 carries: opened through it, or moved to it after the direct path failed.
 No line names a destination. Leave the logger unset in a released
@@ -348,8 +567,11 @@ application.
 | --- | --- |
 | `binding/` | Go module: the gomobile surface over `sdkcore`, with its pins |
 | `android/sdk/` | The Kotlin library (`org.openrung.sdk`) |
-| `android/sample/` | The sample app |
-| `scripts/` | The build script and the license gate |
+| `android/sample/` | The Android sample app |
+| `Package.swift`, `ios/Sources/` | The Swift package (module `OpenRung`) |
+| `ios/Tests/` | Its tests, which run on an iOS simulator |
+| `ios/Sample/` | The iOS sample app |
+| `scripts/` | The build scripts and the license gate |
 
 ## Building and testing
 
@@ -364,11 +586,28 @@ sh scripts/license-gate.sh            # what is linked, and under which license
 While iterating, `OPENRUNG_ANDROID_TARGETS=android/arm64 sh
 scripts/build-android.sh core` builds the Go core for one ABI only.
 
-The sample app can be driven from the command line:
+For iOS, on a Mac with Xcode:
+
+```bash
+sh scripts/build-ios.sh               # Go core as ios/OpenRungCore.xcframework
+sh scripts/license-gate.sh            # also checks the XCFramework when it exists
+xcodebuild test -scheme OpenRung \
+    -destination 'platform=iOS Simulator,name=iPhone 17' -parallel-testing-enabled NO
+xcodebuild build -project ios/Sample/OpenRungSample.xcodeproj -scheme OpenRungSample \
+    -destination 'generic/platform=iOS Simulator'
+```
+
+The Swift tests run on a simulator, against the real `URLSession` and with
+the Go core loaded. They contact nothing outside the machine: the core's
+relay side is never started in them.
+
+The sample apps can be driven from the command line:
 
 ```bash
 adb shell am start -n org.openrung.sdk.sample/.MainActivity \
     --es hosts 'example.org' --es mode auto --es url 'https://example.org/'
+xcrun simctl launch --console booted org.openrung.sdk.sample \
+    -hosts example.org -mode auto -url https://example.org/
 ```
 
 ## What it links, and why that is checked
@@ -384,7 +623,8 @@ GPL-licensed code.
   any module under `github.com/sagernet/` is linked, if a linked module is in
   neither reviewed list, or if [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
   does not name a linked module at the version that was linked. It checks
-  both the binding's sources and the native libraries as built.
+  both the binding's sources and the native libraries as built, for Android
+  and for iOS.
 
 **An application that ships the SDK must carry the notices in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).**
