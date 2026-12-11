@@ -47,7 +47,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.3.0.aar"))
+    implementation(files("libs/openrung-sdk-android-0.3.1.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -79,8 +79,9 @@ class App : Application() {
   suffix itself is a separate entry). Addresses, ports, URLs and patterns for
   a whole top-level domain are refused with an `IllegalArgumentException`.
 - **Modes.** `AUTO` (the default) is direct first. `ALWAYS` sends every
-  connection to a declared host through a relay and never falls back to the
-  direct path. `OFF` sends everything direct and contacts nothing.
+  connection to a declared host, other than one to port 80, through a relay
+  and never falls back to the direct path. `OFF` sends everything direct and
+  contacts nothing.
 - What `start` sets off depends on the mode, which matters for when an
   application calls it. In `AUTO` starting contacts nothing: that waits
   until a declared host needs a relay. In `ALWAYS` the relay connection is
@@ -349,12 +350,12 @@ screen.
   name above it. So for `api.example.org`, connections to `example.org` and
   to `a.api.example.org` also go to the loopback proxy. The SDK applies its
   exact rule there and opens them direct; they are never relayed.
-- **Plain `http` is not left out.** A proxy configuration has no setting for
-  the scheme, so an `http://` request to a declared host goes to the SDK's
-  proxy too, and the SDK treats it like any other connection to that host:
-  it can be carried through a relay, which, unlike with TLS, can then read
-  it. App Transport Security refuses plain HTTP unless the application has
-  opted out. Do not declare a host the application talks plain HTTP to.
+- **Plain `http` reaches the SDK's proxy, and goes direct from there.** A
+  proxy configuration has no setting for the scheme, so an `http://` request
+  to a declared host goes to the loopback proxy too. The SDK opens every
+  connection to port 80 direct, in every mode, and never carries one
+  through a relay, so the outcome is the same as on Android. App Transport
+  Security refuses plain HTTP unless the application has opted out.
 - **A refused connection** reaches the application as an `NSURLError` in
   `NSURLErrorDomain`, typically "the network connection was lost" (-1005).
   The system does not fall back to a direct connection.
@@ -395,9 +396,17 @@ analytics library. Each of those needs its own handling, through
 
 Through the OkHttp helper, only `https` (and `wss`) requests to declared
 hosts go to the SDK. Plain `http` requests go direct and are never carried
-through a relay. On iOS the system does not tell the schemes apart; see
-"What is different on iOS". The SDK carries TCP only, so there is no HTTP/3
-through it.
+through a relay. On iOS the system does not tell the schemes apart, and the
+SDK itself keeps port 80 off the relays; see "What is different on iOS".
+The SDK carries TCP only, so there is no HTTP/3 through it.
+
+**A connection to port 80 is never relayed**, whoever asks: the helpers, or
+an application that uses `OpenRung.proxy` itself. A relay is meant to see a
+destination and ciphertext, and plain HTTP is something it could read and
+alter. Such a connection always goes direct, in `ALWAYS` too. Plain HTTP on
+another port is routed like any other connection to that host, so a relay
+that carries it sees it unencrypted: use TLS for what a relay should not
+read.
 
 On Android, for a declared host, the SDK does the name lookup and opens the
 connection, so the client's custom `Dns` and the device's own HTTP proxy
@@ -423,7 +432,8 @@ to the application, in two cases only:
 In every other case the connection fails with an ordinary network error, and
 the *next* connection to that host goes through a relay. This includes any
 failure after the backend has started to answer, and every plain-HTTP
-request.
+request on a port other than 80. A connection to port 80 is outside all of
+this: it is never moved, and its failure says nothing about the host.
 
 **Retrying a failed request is the application's decision.** `openRung()`
 adds no retry and does not change `retryOnConnectionFailure`; whatever
