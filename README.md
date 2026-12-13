@@ -47,7 +47,7 @@ wrapper, the Java binding and the Go core.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/openrung-sdk-android-0.3.2.aar"))
+    implementation(files("libs/openrung-sdk-android-0.3.3.aar"))
     // The AAR does not bring these; use the versions the application has.
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0") // for the OkHttp helper
@@ -483,6 +483,24 @@ answers `CONNECT` with `502` or `504` (OkHttp reports an `IOException`), or
 the connection is reset. It is never closed in a way that looks like a
 complete response.
 
+### When a relay stops answering
+
+A relay can stop answering while it carries the application's connections.
+Those connections fail with an ordinary network error, and the SDK sends
+nothing again, as with any failed request.
+
+The engine checks the relay connection periodically. The proxy also tells
+the engine when connections through the relay fail before any byte has come
+back, and the engine then checks the relay at once instead of at its next
+periodic check. If its own check fails and the device's network is up, it
+moves to another relay: the state goes to `CONNECTING` and back to
+`RELAYED`, and a connection made in between waits for the new relay
+connection, within the 30-second limit above.
+
+The engine never gives up on a relay because of the application's
+connections alone, and it keeps the relay while the device's own network
+looks down.
+
 ### One Go runtime per application
 
 The Go core is packaged by gomobile. An application cannot contain two
@@ -527,10 +545,10 @@ on there are four recipients, or three with telemetry off.
   itself; the service sees the address it comes from. It is best effort and
   never delays a connection.
 - **Two connectivity-check URLs, through the relay.** To confirm that a
-  relay connection carries traffic, at connect and periodically while it is
-  up, the engine requests `www.gstatic.com/generate_204` and
-  `cp.cloudflare.com/generate_204` through it. Those services see the
-  relay's address, not the device's.
+  relay connection carries traffic, at connect, periodically while it is
+  up, and when connections through it start to fail, the engine requests
+  `www.gstatic.com/generate_204` and `cp.cloudflare.com/generate_204`
+  through it. Those services see the relay's address, not the device's.
 
 **Telemetry** goes to the broker: one event for each step in the life of a
 relay connection (attempted, succeeded or failed, a relay given up on, a

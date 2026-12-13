@@ -3,8 +3,8 @@ module github.com/openrung/openrung-sdk/binding
 go 1.26.0
 
 require (
-	github.com/openrung/openrung/connectcore v0.18.1
-	github.com/openrung/openrung/sdkcore v0.2.4
+	github.com/openrung/openrung/connectcore v0.20.0
+	github.com/openrung/openrung/sdkcore v0.3.0
 	golang.org/x/mobile v0.0.0-20261202152028-1141fba19917
 )
 
@@ -20,7 +20,7 @@ require (
 	github.com/miekg/dns v1.1.72 // indirect
 	github.com/openrung/openrung/brokerapi v0.13.0 // indirect
 	github.com/openrung/openrung/punchcore v0.2.0 // indirect
-	github.com/openrung/openrung/wsscore v0.8.0 // indirect
+	github.com/openrung/openrung/wsscore v0.9.0 // indirect
 	github.com/pires/go-proxyproto v0.11.0 // indirect
 	github.com/refraction-networking/utls v1.8.3-0.20260301010127-aa6edf4b11af // indirect
 	github.com/xtls/reality v0.0.0-20260322125925-9234c772ba8f // indirect
