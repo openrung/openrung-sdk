@@ -54,10 +54,10 @@ and in every slice of the iOS XCFramework.
 - **OpenRung shared modules** — Copyright OpenRung Foundation. Source:
   https://github.com/openrung/openrung, at the module tag
   (`<module>/vX.Y.Z`) for each version:
-  - `github.com/openrung/openrung/sdkcore` v0.2.4
-  - `github.com/openrung/openrung/connectcore` v0.18.1
+  - `github.com/openrung/openrung/sdkcore` v0.3.0
+  - `github.com/openrung/openrung/connectcore` v0.20.0
   - `github.com/openrung/openrung/brokerapi` v0.13.0
-  - `github.com/openrung/openrung/wsscore` v0.8.0
+  - `github.com/openrung/openrung/wsscore` v0.9.0
   - `github.com/openrung/openrung/punchcore` v0.2.0
 - **Xray-core, modified** — `github.com/xtls/xray-core` v1.260327.0
   (release v26.3.27). Copyright the Xray-core authors.
