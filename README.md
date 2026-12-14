@@ -73,25 +73,25 @@ and moves its own backend's connections to a relay only when that fails.
 <img src="docs/showcase/wikirung.png" alt="WikiRung" width="260"><br>
 <b>WikiRung</b><br>
 The Wikipedia Android app, with <code>.openRung()</code> on its shared OkHttp client.<br>
-<a href="https://github.com/openrung/showcase-wikirung-android/releases/latest/download/WikiRung-arm64.apk">Download APK</a> ·
-<a href="https://github.com/openrung/showcase-wikirung-android/blob/main/OPENRUNG.md">What changed</a>
+<a href="https://github.com/openrung/wikirung-android/releases/latest/download/WikiRung-arm64.apk">Download APK</a> ·
+<a href="https://github.com/openrung/wikirung-android/blob/main/OPENRUNG.md">What changed</a>
 </td>
 <td align="center" width="50%">
-<img src="docs/showcase/openrung-chat.png" alt="OpenRung Chat" width="260"><br>
-<b>OpenRung Chat</b><br>
+<img src="docs/showcase/telerung.png" alt="TeleRung" width="260"><br>
+<b>TeleRung</b><br>
 An unofficial Telegram client: the SDK's proxy given to Telegram's network layer.<br>
-<a href="https://github.com/openrung/showcase-chat-android/releases/latest/download/OpenRung-Chat-arm64.apk">Download APK</a> ·
-<a href="https://github.com/openrung/showcase-chat-android/blob/main/openrung/README.md">What changed</a>
+<a href="https://github.com/openrung/telerung-android/releases/latest/download/TeleRung-arm64.apk">Download APK</a> ·
+<a href="https://github.com/openrung/telerung-android/blob/main/openrung/README.md">What changed</a>
 </td>
 </tr>
 </table>
 
-On iOS, the [Wikipedia app with the SDK](https://github.com/openrung/showcase-wikipedia-ios/blob/main/OPENRUNG.md)
-is available as source.
+On iOS, [WikiRung](https://github.com/openrung/wikirung-ios/blob/main/OPENRUNG.md) is available as
+source.
 
 Both APKs are for arm64 phones on Android 8.0 or later and are signed by the
 OpenRung Foundation; each release lists its SHA-256. Use a test account in
-OpenRung Chat. Neither app is made or endorsed by the Wikimedia Foundation or
+TeleRung. Neither app is made or endorsed by the Wikimedia Foundation or
 Telegram.
 
 <sub>The WikiRung screenshot shows Wikipedia's article
