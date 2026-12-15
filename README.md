@@ -19,7 +19,7 @@ rest of the device.
 [![iOS](https://img.shields.io/badge/iOS-17%2B-000000?logo=apple&logoColor=white)](#ios)
 [![Status](https://img.shields.io/badge/status-pre--release-orange)](#status)
 
-[Android](#android) · [iOS](#ios) · [Good to know](#good-to-know) · [Privacy](#what-the-sdk-sends) · [sdkcore](https://github.com/openrung/openrung/tree/main/sdkcore) · [Report an issue](https://github.com/openrung/openrung-sdk/issues)
+[Showcase](#showcase) · [Android](#android) · [iOS](#ios) · [Good to know](#good-to-know) · [Privacy](#what-the-sdk-sends) · [sdkcore](https://github.com/openrung/openrung/tree/main/sdkcore) · [Report an issue](https://github.com/openrung/openrung-sdk/issues)
 
 </div>
 
@@ -59,6 +59,47 @@ flowchart LR
 > the iOS side has mostly run on the simulator. The service is not yet open to
 > third-party apps — **talk to the [OpenRung Foundation](https://openrung.org)
 > before shipping an app with the SDK.**
+
+---
+
+## Showcase
+
+Two open-source apps, built with the SDK for Android and iOS. Each one tries
+the direct path first and moves its own backend's connections to a relay only
+when that fails.
+
+<table>
+<tr>
+<td align="center" width="50%">
+<img src="docs/showcase/wikirung.png" alt="WikiRung" width="260"><br>
+<b>WikiRung</b><br>
+The Wikipedia app, with the SDK on its shared HTTP client.<br>
+Android: <a href="https://github.com/openrung/wikirung-android/releases/latest/download/WikiRung-arm64.apk">APK</a> ·
+<a href="https://github.com/openrung/wikirung-android/blob/main/OPENRUNG.md">what changed</a><br>
+iOS: <a href="https://github.com/openrung/wikirung-ios/blob/main/OPENRUNG.md">source</a>
+</td>
+<td align="center" width="50%">
+<img src="docs/showcase/telerung.png" alt="TeleRung" width="260"><br>
+<b>TeleRung</b><br>
+An unofficial Telegram client: the SDK's proxy given to Telegram's network layer.<br>
+Android: <a href="https://github.com/openrung/telerung-android/releases/latest/download/TeleRung-arm64.apk">APK</a> ·
+<a href="https://github.com/openrung/telerung-android/blob/main/openrung/README.md">what changed</a><br>
+iOS: <a href="https://github.com/openrung/telerung-ios#readme">source</a>
+</td>
+</tr>
+</table>
+
+The iOS versions are source only: build them with your own signing team.
+Both APKs are for arm64 phones on Android 8.0 or later and are signed by the
+OpenRung Foundation; each release lists its SHA-256. Use a test account in
+TeleRung. Neither app is made or endorsed by the Wikimedia Foundation or
+Telegram.
+
+<sub>The WikiRung screenshot shows Wikipedia's article
+<a href="https://en.wikipedia.org/wiki/Moon">Moon</a> (CC BY-SA 4.0) with a
+photograph by Gregory H. Revera
+(<a href="https://commons.wikimedia.org/wiki/File:FullMoon2010.jpg">CC BY-SA 3.0</a>);
+the screenshot is shared under CC BY-SA 4.0.</sub>
 
 ---
 
